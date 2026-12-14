@@ -54,6 +54,8 @@
         <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
         <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
         <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+        <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+        <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
         <symbol id="i-note" viewBox="0 0 24 24"><path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8.5h5M9 12.5h7M9 16h5"/></symbol>
         <symbol id="i-calendar-plus" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M12 12.5v5M9.5 15h5"/></symbol>
         <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.8-3.8 3.9-6 7.5-6s6.7 2.2 7.5 6"/></symbol>
@@ -154,6 +156,11 @@
                     <!-- Only shown until you allow notifications -->
                     <button type="button" id="notify-btn" class="icon-btn" aria-label="تفعيل التذكيرات" title="تفعيل التذكيرات" hidden>
                         <svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>
+                    </button>
+                    <!-- Sound effects on / off -->
+                    <button type="button" id="sound-toggle" class="icon-btn" aria-label="إيقاف الأصوات" title="الأصوات" aria-pressed="true">
+                        <svg class="icon icon-sound-on" aria-hidden="true"><use href="#i-sound"/></svg>
+                        <svg class="icon icon-sound-off" aria-hidden="true"><use href="#i-mute"/></svg>
                     </button>
                     <button type="button" id="theme-toggle" class="icon-btn" aria-label="التبديل إلى الوضع الليلي" title="الوضع الليلي / النهاري">
                         <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"/></svg>
@@ -296,15 +303,26 @@
                             </select>
                         </label>
 
-                        <label class="field">
+                        <label class="field date-field">
                             <span>Due date</span>
                             <input type="date" id="due-input">
                         </label>
 
                         <label class="field">
-                            <span>Reminder</span>
+                            <span>From</span>
                             <input type="time" id="time-input">
                         </label>
+
+                        <label class="field">
+                            <span>To</span>
+                            <input type="time" id="end-input">
+                        </label>
+
+                        <div class="field color-field">
+                            <span>Color</span>
+                            <!-- Colored dots, filled in by script.js -->
+                            <div id="color-input" class="color-picker" role="group" aria-label="Task color"></div>
+                        </div>
 
                         <button type="submit" class="add-btn">
                             <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>

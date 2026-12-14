@@ -24,6 +24,8 @@ const categoryInput = document.getElementById("category-input");
 const priorityInput = document.getElementById("priority-input");
 const dueInput = document.getElementById("due-input");
 const timeInput = document.getElementById("time-input");
+const endInput = document.getElementById("end-input");
+const colorInput = document.getElementById("color-input");
 const captureCard = document.getElementById("capture");
 const quickAddButton = document.getElementById("quick-add");
 
@@ -125,7 +127,23 @@ const PRIORITY_LABELS = { high: "High priority", medium: "Medium priority", low:
 // ---------- 2. The app's "state" (what we remember while the page is open) ----------
 // Each task is an "object" that looks like:
 // { id: 1712345678, text: "شراء خبز", done: false, category: "Home",
-//   priority: "medium", dueDate: "2026-12-06", dueTime: "15:30", notified: false }
+//   priority: "medium", dueDate: "2026-12-06", dueTime: "15:30", endTime: "16:30",
+//   color: "#3B82F6", notified: false }
+
+// Bright colors you can give a task ("" = use its area's color)
+const TASK_COLORS = [
+    { key: "",        label: "Area color" },
+    { key: "#3B82F6", label: "Blue" },
+    { key: "#8B5CF6", label: "Purple" },
+    { key: "#EC4899", label: "Pink" },
+    { key: "#EF4444", label: "Red" },
+    { key: "#F97316", label: "Orange" },
+    { key: "#F5B700", label: "Yellow" },
+    { key: "#22C55E", label: "Green" },
+    { key: "#14B8A6", label: "Teal" },
+    { key: "#0EA5E9", label: "Sky" }
+];
+
 let tasks = loadTasks();
 
 let currentStatus = "all";    // "all", "active" or "completed"
@@ -177,6 +195,8 @@ function loadTasks() {
                 priority: PRIORITY_LABELS[task.priority] ? task.priority : "medium",
                 dueDate: task.dueDate || "",
                 dueTime: task.dueTime || "",
+                endTime: cleanEndTime(task.dueTime || "", task.endTime || ""),
+                color: TASK_COLORS.some(function (c) { return c.key === task.color; }) ? task.color : "",
                 notified: task.notified || false
             };
         });
@@ -242,6 +262,51 @@ function formatTime(timeText) {
     const parts = timeText.split(":");
     const date = new Date(2000, 0, 1, Number(parts[0]), Number(parts[1]));
     return date.toLocaleTimeString(LIST_LOCALE, { hour: "numeric", minute: "2-digit" });
+}
+
+// "13:30" → 810 (minutes since midnight)
+function minutesOf(timeText) {
+    const parts = timeText.split(":");
+    return Number(parts[0]) * 60 + Number(parts[1]);
+}
+
+// An end time only counts if it's after the start time.
+function cleanEndTime(start, end) {
+    return start && end && minutesOf(end) > minutesOf(start) ? end : "";
+}
+
+// "3:00 PM", or "3:00 PM – 4:30 PM" when the task has an end time
+function timeRange(task) {
+    if (!task.dueTime) return "";
+    return task.endTime ? formatTime(task.dueTime) + " – " + formatTime(task.endTime) : formatTime(task.dueTime);
+}
+
+// White text on dark colors, dark text on light ones (like yellow)
+function textOn(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const light = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+    return light > 175 ? "#2A2100" : "#FFFFFF";
+}
+
+// A row of colored dots to pick from. The chosen color is kept in holder.dataset.value.
+function buildColorPicker(holder, value) {
+    holder.innerHTML = "";
+    holder.dataset.value = value || "";
+    TASK_COLORS.forEach(function (color) {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = "color-dot" + (color.key === "" ? " auto" : "");
+        if (color.key) dot.style.backgroundColor = color.key;
+        dot.title = color.label;
+        dot.setAttribute("aria-label", color.label);
+        dot.setAttribute("aria-pressed", String(color.key === holder.dataset.value));
+        dot.addEventListener("click", function () {
+            holder.dataset.value = color.key;
+            holder.querySelectorAll(".color-dot").forEach(function (d) { d.setAttribute("aria-pressed", "false"); });
+            dot.setAttribute("aria-pressed", "true");
+        });
+        holder.appendChild(dot);
+    });
 }
 
 function reminderMoment(task) {
@@ -720,10 +785,101 @@ function buildAscentStations() {
     });
 }
 
+// ---------- Sound effects ----------
+// The sounds are made by the browser itself (no sound files to download).
+// Tap the speaker button at the top to turn them off or on.
+const SOUND_KEY = "myday-sound";
+const soundToggle = document.getElementById("sound-toggle");
+let soundOn = loadSetting(SOUND_KEY, "on") !== "off";
+let audioContext = null;
+
+function getAudio() {
+    if (!soundOn) return null;
+    const AudioEngine = window.AudioContext || window.webkitAudioContext;
+    if (!AudioEngine) return null;
+    if (!audioContext) audioContext = new AudioEngine();
+    if (audioContext.state === "suspended") audioContext.resume();
+    return audioContext;
+}
+
+// One short note: frequency (Hz), when it starts (seconds from now), how long it rings.
+function playTone(frequency, startIn, length, options) {
+    const audio = getAudio();
+    if (!audio) return;
+    const settings = options || {};
+    const when = audio.currentTime + startIn;
+    const oscillator = audio.createOscillator();
+    const volume = audio.createGain();
+    oscillator.type = settings.wave || "sine";
+    oscillator.frequency.setValueAtTime(frequency, when);
+    if (settings.slideTo) oscillator.frequency.exponentialRampToValueAtTime(settings.slideTo, when + length);
+    volume.gain.setValueAtTime(0.0001, when);
+    volume.gain.exponentialRampToValueAtTime(settings.volume || 0.18, when + 0.012);   // quick start
+    volume.gain.exponentialRampToValueAtTime(0.0001, when + length);                   // soft fade
+    oscillator.connect(volume);
+    volume.connect(audio.destination);
+    oscillator.start(when);
+    oscillator.stop(when + length + 0.05);
+}
+
+const SOUNDS = {
+    // Checking a task: a bright two-note "ding"
+    check: function () {
+        playTone(880, 0, 0.2, { volume: 0.16 });
+        playTone(1318.5, 0.08, 0.4, { volume: 0.15 });
+    },
+    // Un-checking: a soft low "tick"
+    uncheck: function () {
+        playTone(520, 0, 0.14, { wave: "triangle", volume: 0.1, slideTo: 360 });
+    },
+    // The stag walking: soft hoof steps, climbing in pitch going up (falling going down)
+    steps: function (walkTime, goingUp) {
+        const count = Math.max(2, Math.min(8, Math.round(walkTime / 230)));
+        const gap = walkTime / 1000 / count;
+        for (let i = 0; i < count; i++) {
+            const pitch = goingUp ? 190 + i * 18 : 300 - i * 18;
+            playTone(pitch, i * gap, 0.09, { wave: "triangle", volume: 0.22, slideTo: pitch * 0.55 });
+        }
+    },
+    // A new station on the mountain: a little rising chime
+    milestone: function () {
+        [659.3, 784, 987.8].forEach(function (f, i) { playTone(f, i * 0.09, 0.45, { volume: 0.12 }); });
+    },
+    // The summit: a short fanfare
+    summit: function () {
+        [523.3, 659.3, 784, 1046.5].forEach(function (f, i) { playTone(f, i * 0.12, 0.6, { volume: 0.13 }); });
+        playTone(1046.5, 0.55, 1.1, { volume: 0.1 });
+        playTone(1568, 0.6, 1.0, { volume: 0.06 });
+    }
+};
+
+function playSound(name, a, b) {
+    try {
+        SOUNDS[name](a, b);
+    } catch (error) { /* no sound on this device: carry on quietly */ }
+}
+
+function updateSoundButton() {
+    soundToggle.classList.toggle("muted", !soundOn);
+    soundToggle.setAttribute("aria-pressed", String(soundOn));
+    soundToggle.setAttribute("aria-label", soundOn ? "إيقاف الأصوات" : "تشغيل الأصوات");
+    soundToggle.title = soundOn ? "الأصوات: شغالة" : "الأصوات: مقفولة";
+}
+
+soundToggle.addEventListener("click", function () {
+    soundOn = !soundOn;
+    saveSetting(SOUND_KEY, soundOn ? "on" : "off");
+    updateSoundButton();
+    if (soundOn) playSound("check");   // a little sample so you hear it's on
+});
+updateSoundButton();
+
+
 // Walks the stag along the trail from where it is to the new percentage.
 // Returns how long the walk takes (milliseconds).
 function moveStag(target) {
-    const from = ascentShownPercent === null ? 0 : ascentShownPercent;
+    const firstDraw = ascentShownPercent === null;   // opening the app: walk quietly
+    const from = firstDraw ? 0 : ascentShownPercent;
     ascentShownPercent = target;
     if (ascentFrame) cancelAnimationFrame(ascentFrame);
 
@@ -736,6 +892,7 @@ function moveStag(target) {
     const duration = 500 + 1100 * Math.abs(target - from) / 100;
     const start = performance.now();
     ascentStag.classList.add("moving");
+    if (!firstDraw) playSound("steps", duration, target > from);
 
     function step(now) {
         const t = Math.min(1, (now - start) / duration);
@@ -769,6 +926,7 @@ function celebrateMilestone(stageIndex, delay) {
             ? "بلغت القمة · SUMMIT REACHED"
             : "محطة جديدة: " + stage.ar;
         ascentMilestone.classList.add("show");
+        playSound(stageIndex === 4 ? "summit" : "milestone");
         ascentCard.classList.remove("celebrate");
         void ascentCard.offsetWidth;          // restart the ring animation
         ascentCard.classList.add("celebrate");
@@ -866,6 +1024,10 @@ function createTaskElement(task) {
     li.className = "task priority-" + task.priority;
     li.dataset.id = task.id;   // lets the calendar find this task in the list
     if (task.done) li.classList.add("done");
+    if (task.color) {
+        li.classList.add("has-color");
+        li.style.setProperty("--task-color", task.color);
+    }
     if (task.id === newTaskId) li.classList.add("task-enter");
 
     const checkbox = document.createElement("input");
@@ -874,6 +1036,7 @@ function createTaskElement(task) {
     checkbox.setAttribute("aria-label", "Mark as done: " + task.text);
     checkbox.addEventListener("change", function () {
         task.done = checkbox.checked;
+        playSound(task.done ? "check" : "uncheck");
         saveTasks();
         renderTasks();
     });
@@ -894,7 +1057,7 @@ function createTaskElement(task) {
 
     if (task.dueDate) {
         const today = todayString();
-        const timePart = task.dueTime ? " at " + formatTime(task.dueTime) : "";
+        const timePart = task.dueTime ? (task.endTime ? ", " : " at ") + timeRange(task) : "";
         let label = "Due " + formatDate(task.dueDate) + timePart;
         let className = "due";
 
@@ -988,6 +1151,16 @@ function icsLocalTime(date) {
         + String(date.getMinutes()).padStart(2, "0") + "00";
 }
 
+// When the task ends: its end time, or 30 minutes after it starts
+function endMoment(task) {
+    const start = reminderMoment(task);
+    if (!task.endTime) return new Date(start.getTime() + 30 * 60000);
+    const end = parseDate(task.dueDate);
+    const parts = task.endTime.split(":");
+    end.setHours(Number(parts[0]), Number(parts[1]), 0, 0);
+    return end;
+}
+
 function buildCalendarFile(task) {
     const now = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
     const lines = [
@@ -1004,9 +1177,9 @@ function buildCalendarFile(task) {
     ];
 
     if (task.dueTime) {
-        // A task with a time: a 30-minute event, with an alert right at that time
+        // A task with a time: from start to end (or 30 minutes), with an alert right at the start
         const start = reminderMoment(task);
-        const end = new Date(start.getTime() + 30 * 60000);
+        const end = endMoment(task);
         lines.push("DTSTART:" + icsLocalTime(start), "DTEND:" + icsLocalTime(end));
         lines.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsText(task.text), "TRIGGER:PT0M", "END:VALARM");
     } else {
@@ -1067,9 +1240,7 @@ function addToAppleCalendar(task) {
 function addToGoogleCalendar(task) {
     let dates;
     if (task.dueTime) {
-        const start = reminderMoment(task);
-        const end = new Date(start.getTime() + 30 * 60000);
-        dates = icsLocalTime(start) + "/" + icsLocalTime(end);
+        dates = icsLocalTime(reminderMoment(task)) + "/" + icsLocalTime(endMoment(task));
     } else {
         dates = icsDate(task.dueDate) + "/" + icsDate(shiftDate(task.dueDate, 1));
     }
@@ -1092,7 +1263,7 @@ let calTask = null;
 
 function addToCalendar(task) {
     calTask = task;
-    const timePart = task.dueTime ? " at " + formatTime(task.dueTime) : "";
+    const timePart = task.dueTime ? ", " + timeRange(task) : "";
     // Name on one line, date on the next (so Arabic and English don't get mixed up)
     calTaskText.textContent = "";
     const nameLine = document.createElement("span");
@@ -1154,6 +1325,19 @@ function paintArea(element, category) {
     element.style.color = fill.fg;
 }
 
+// A task's own color if you picked one, otherwise its area's color
+function paintTask(element, task) {
+    if (task.color) {
+        element.style.backgroundColor = task.color;
+        element.style.color = textOn(task.color);
+    } else {
+        paintArea(element, task.category);
+    }
+}
+
+// How tall one hour is in the Day / Week calendar
+const HOUR_HEIGHT = 56;
+
 // "13:30" → 13
 function hourOf(timeText) {
     return Number(timeText.split(":")[0]);
@@ -1202,7 +1386,7 @@ function createCalendarCard(task) {
     card.type = "button";
     card.className = "cal-card";
     if (task.done) card.classList.add("done");
-    paintArea(card, task.category);
+    paintTask(card, task);
 
     const title = document.createElement("span");
     title.className = "cal-card-title";
@@ -1211,7 +1395,7 @@ function createCalendarCard(task) {
 
     const meta = document.createElement("span");
     meta.className = "cal-card-meta";
-    meta.textContent = (task.dueTime ? formatTime(task.dueTime) + " · " : "") + areaName(task.category);
+    meta.textContent = (task.dueTime ? timeRange(task) + " · " : "") + areaName(task.category);
 
     const status = document.createElement("span");
     status.className = "cal-card-status";
@@ -1234,21 +1418,62 @@ function createCalendarCard(task) {
     return card;
 }
 
-// An empty time slot: tap "+" to add a task right there (Quick Add gets the day and hour).
-function createEmptySlot(dateText, hour) {
-    const slot = document.createElement("button");
-    slot.type = "button";
-    slot.className = "cal-slot";
-    slot.setAttribute("aria-label", "Add a task on " + formatDate(dateText) + (hour === null ? "" : " at " + hourLabel(hour)));
-    slot.appendChild(createIcon("i-plus"));
-    slot.addEventListener("click", function () {
-        selectCalendarDay(dateText);
-        renderTasks();
-        timeInput.value = hour === null ? "" : String(hour).padStart(2, "0") + ":00";
-        captureCard.scrollIntoView({ behavior: "smooth", block: "center" });
-        taskInput.focus({ preventScroll: true });
+// Tap an empty spot in the calendar: Quick Add gets that day and hour (one hour long).
+function startTaskAt(dateText, hour) {
+    selectCalendarDay(dateText);
+    renderTasks();
+    timeInput.value = hour === null ? "" : String(hour).padStart(2, "0") + ":00";
+    endInput.value = hour === null || hour >= 23 ? "" : String(hour + 1).padStart(2, "0") + ":00";
+    captureCard.scrollIntoView({ behavior: "smooth", block: "center" });
+    taskInput.focus({ preventScroll: true });
+}
+
+// Places the timed tasks of one day. Tasks at the same time sit side by side.
+function layoutDay(list, firstHour) {
+    const items = list.filter(function (task) { return task.dueTime; }).map(function (task) {
+        const start = minutesOf(task.dueTime);
+        return { task: task, start: start, end: task.endTime ? minutesOf(task.endTime) : start + 60 };
+    }).sort(function (a, b) { return a.start - b.start || b.end - a.end; });
+
+    // Group tasks that overlap, then give each one a lane inside its group.
+    let group = [];
+    let groupEnd = -1;
+    function finishGroup() {
+        const lanes = [];   // when each lane is free again
+        group.forEach(function (item) {
+            let lane = lanes.findIndex(function (freeAt) { return freeAt <= item.start; });
+            if (lane === -1) {
+                lane = lanes.length;
+                lanes.push(0);
+            }
+            lanes[lane] = item.end;
+            item.lane = lane;
+        });
+        group.forEach(function (item) { item.lanes = lanes.length; });
+    }
+    items.forEach(function (item) {
+        if (group.length > 0 && item.start >= groupEnd) {
+            finishGroup();
+            group = [];
+            groupEnd = -1;
+        }
+        group.push(item);
+        groupEnd = Math.max(groupEnd, item.end);
     });
-    return slot;
+    if (group.length > 0) finishGroup();
+
+    return items.map(function (item) {
+        const card = createCalendarCard(item.task);
+        const top = (item.start - firstHour * 60) / 60 * HOUR_HEIGHT;
+        const height = Math.max((item.end - item.start) / 60 * HOUR_HEIGHT, 24) - 2;
+        card.classList.add("timed");
+        if (height < 46) card.classList.add("short");
+        card.style.top = top + "px";
+        card.style.height = height + "px";
+        card.style.left = "calc(" + (item.lane / item.lanes * 100) + "% + 2px)";
+        card.style.width = "calc(" + (100 / item.lanes) + "% - 4px)";
+        return card;
+    });
 }
 
 // Day and Week: a grid with the hours down the side and one column per day.
@@ -1276,10 +1501,12 @@ function renderSchedule() {
     dayTasks.forEach(function (list) {
         list.forEach(function (task) {
             if (!task.dueTime) return;
+            const endMinutes = task.endTime ? minutesOf(task.endTime) : minutesOf(task.dueTime) + 60;
             firstHour = Math.min(firstHour, hourOf(task.dueTime));
-            lastHour = Math.max(lastHour, hourOf(task.dueTime));
+            lastHour = Math.max(lastHour, Math.ceil(endMinutes / 60) - 1);
         });
     });
+    lastHour = Math.min(lastHour, 23);
     const hasAllDay = dayTasks.some(function (list) {
         return list.some(function (task) { return !task.dueTime; });
     });
@@ -1315,35 +1542,68 @@ function renderSchedule() {
         grid.appendChild(head);
     });
 
-    // One row: the label on the side, then a cell for each day.
-    function addRow(label, pickTasks, hour) {
+    // Tasks with a date but no time: a row at the top
+    if (hasAllDay) {
         const side = document.createElement("div");
-        side.className = "cal-time";
-        side.textContent = label;
+        side.className = "cal-time cal-allday-label";
+        side.textContent = "All day";
         grid.appendChild(side);
-
         days.forEach(function (day, index) {
             const cell = document.createElement("div");
-            cell.className = "cal-cell";
+            cell.className = "cal-cell cal-allday";
             if (day === today) cell.classList.add("is-today");
-            const here = dayTasks[index].filter(pickTasks);
-            if (here.length === 0) {
-                cell.appendChild(createEmptySlot(day, hour));
-            } else {
-                here.forEach(function (task) { cell.appendChild(createCalendarCard(task)); });
-            }
+            cell.addEventListener("click", function (event) {
+                if (event.target === cell) startTaskAt(day, null);
+            });
+            dayTasks[index].filter(function (task) { return !task.dueTime; }).forEach(function (task) {
+                cell.appendChild(createCalendarCard(task));
+            });
             grid.appendChild(cell);
         });
     }
 
-    if (hasAllDay) {
-        addRow("All day", function (task) { return !task.dueTime; }, null);
-    }
+    // The hours: a column of times, then one tall column per day.
+    // Each task box starts at its "From" time and is as tall as it lasts.
+    const bodyHeight = (lastHour - firstHour + 1) * HOUR_HEIGHT;
+    const hours = document.createElement("div");
+    hours.className = "cal-hours";
+    hours.style.height = bodyHeight + "px";
     for (let hour = firstHour; hour <= lastHour; hour++) {
-        addRow(hourLabel(hour), function (task) {
-            return task.dueTime && hourOf(task.dueTime) === hour;
-        }, hour);
+        const label = document.createElement("span");
+        label.className = "cal-hour-label";
+        label.style.top = (hour - firstHour) * HOUR_HEIGHT + "px";
+        label.textContent = hourLabel(hour);
+        hours.appendChild(label);
     }
+    grid.appendChild(hours);
+
+    days.forEach(function (day, index) {
+        const column = document.createElement("div");
+        column.className = "cal-col";
+        if (day === today) column.classList.add("is-today");
+        column.style.height = bodyHeight + "px";
+        column.style.setProperty("--hour", HOUR_HEIGHT + "px");
+        column.setAttribute("aria-label", formatDate(day));
+        // Tap an empty spot to add a task at that hour
+        column.addEventListener("click", function (event) {
+            if (event.target !== column) return;
+            startTaskAt(day, firstHour + Math.floor(event.offsetY / HOUR_HEIGHT));
+        });
+        layoutDay(dayTasks[index], firstHour).forEach(function (card) { column.appendChild(card); });
+
+        // A red line at the current time, on today's column
+        if (day === today) {
+            const now = new Date();
+            const minutes = now.getHours() * 60 + now.getMinutes();
+            if (minutes >= firstHour * 60 && minutes < (lastHour + 1) * 60) {
+                const line = document.createElement("div");
+                line.className = "cal-now";
+                line.style.top = (minutes - firstHour * 60) / 60 * HOUR_HEIGHT + "px";
+                column.appendChild(line);
+            }
+        }
+        grid.appendChild(column);
+    });
 
     calSchedule.appendChild(grid);
 
@@ -1399,7 +1659,7 @@ function renderMonth() {
         dayTasks.slice(0, 3).forEach(function (task) {
             const chip = document.createElement("span");
             chip.className = "chip";
-            paintArea(chip, task.category);   // the whole chip in the area's color
+            paintTask(chip, task);   // the whole chip in the task's (or area's) color
             if (task.done) chip.classList.add("done");
             chip.dir = "auto";
             chip.textContent = task.text;
@@ -1571,16 +1831,38 @@ function startEditing(li, task) {
     timeEdit.type = "time";
     timeEdit.value = task.dueTime;
 
+    const endEdit = document.createElement("input");
+    endEdit.type = "time";
+    endEdit.value = task.endTime || "";
+
     const areaSelect = copySelect(categoryInput, task.category);
     const prioritySelect = copySelect(priorityInput, task.priority);
+    const colorEdit = document.createElement("div");
+    colorEdit.className = "color-picker";
+    colorEdit.setAttribute("role", "group");
+    colorEdit.setAttribute("aria-label", "Task color");
+    buildColorPicker(colorEdit, task.color);
+
+    const row0 = document.createElement("div");
+    row0.className = "edit-row";
+    row0.append(editField("Due date", dateInput));
 
     const row1 = document.createElement("div");
     row1.className = "edit-row";
-    row1.append(editField("Due date", dateInput), editField("Reminder", timeEdit));
+    row1.append(editField("From", timeEdit), editField("To", endEdit));
 
     const row2 = document.createElement("div");
     row2.className = "edit-row";
     row2.append(editField("Area", areaSelect), editField("Priority", prioritySelect));
+
+    const row3 = document.createElement("div");
+    row3.className = "edit-row";
+    const colorWrap = document.createElement("div");
+    colorWrap.className = "edit-field";
+    const colorLabel = document.createElement("span");
+    colorLabel.textContent = "Color";
+    colorWrap.append(colorLabel, colorEdit);
+    row3.append(colorWrap);
 
     const saveButton = document.createElement("button");
     saveButton.type = "submit";
@@ -1593,7 +1875,7 @@ function startEditing(li, task) {
     buttons.className = "edit-buttons";
     buttons.append(saveButton, cancelButton);
 
-    form.append(textInput, row1, row2, buttons);
+    form.append(textInput, row0, row1, row2, row3, buttons);
     main.replaceWith(form);
     textInput.focus();
 
@@ -1606,6 +1888,13 @@ function startEditing(li, task) {
         }
         let newDate = dateInput.value;
         if (timeEdit.value !== "" && newDate === "") newDate = todayString(); // a time needs a day
+        if (endEdit.value !== "" && cleanEndTime(timeEdit.value, endEdit.value) === "") {
+            showToast(timeEdit.value === "" ? "Pick a start time (From) first." : "The end time must be after the start time.", "i-bell");
+            (timeEdit.value === "" ? timeEdit : endEdit).focus();
+            return;
+        }
+        task.endTime = cleanEndTime(timeEdit.value, endEdit.value);
+        task.color = colorEdit.dataset.value || "";
 
         // A new date or time means a new reminder
         if (newDate !== task.dueDate || timeEdit.value !== task.dueTime) task.notified = false;
@@ -1647,6 +1936,12 @@ taskForm.addEventListener("submit", function (event) {
     if (timeInput.value !== "" && dueDate === "") {
         dueDate = todayString();
     }
+    // "To" must be after "From"
+    if (endInput.value !== "" && cleanEndTime(timeInput.value, endInput.value) === "") {
+        showToast(timeInput.value === "" ? "Pick a start time (From) first." : "The end time must be after the start time.", "i-bell");
+        (timeInput.value === "" ? timeInput : endInput).focus();
+        return;
+    }
 
     const id = Date.now();
     newTaskId = id;
@@ -1659,6 +1954,8 @@ taskForm.addEventListener("submit", function (event) {
         priority: priorityInput.value,
         dueDate: dueDate,
         dueTime: timeInput.value,
+        endTime: cleanEndTime(timeInput.value, endInput.value),
+        color: colorInput.dataset.value || "",
         notified: false
     });
 
@@ -1680,6 +1977,8 @@ taskForm.addEventListener("submit", function (event) {
 
     taskInput.value = "";
     timeInput.value = "";
+    endInput.value = "";
+    buildColorPicker(colorInput, "");
     dueInput.value = currentView === "calendar" ? selectedDate : "";
     taskInput.focus();
 });
@@ -3091,6 +3390,7 @@ if (window.visualViewport) {
 
 // ---------- 16. Start the app ----------
 applyTheme(getStartingTheme());
+buildColorPicker(colorInput, "");
 showMessage();
 showGreeting();
 renderProfile(false);

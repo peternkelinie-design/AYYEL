@@ -472,6 +472,11 @@ select:focus-visible {
 .icon-sun { display: none; }
 :root[data-theme="dark"] .icon-moon { display: none; }
 :root[data-theme="dark"] .icon-sun  { display: block; }
+/* Sound button: speaker, or speaker with an ✕ when sounds are off */
+.icon-sound-off { display: none; }
+#sound-toggle.muted .icon-sound-on  { display: none; }
+#sound-toggle.muted .icon-sound-off { display: block; }
+#sound-toggle.muted { opacity: 0.6; }
 
 
 /* ========== 6. Top bar ========== */
@@ -1584,44 +1589,158 @@ button.danger:hover {
     text-decoration: line-through;
 }
 
-/* An empty slot: a faint dashed box with "+", tap it to add a task at that hour */
-.cal-slot {
-    flex: 1;
-    width: 100%;
-    min-height: 54px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: transparent;
-    color: var(--border);
-    border: 1.5px dashed transparent;
-    border-radius: var(--radius-sm);
+/* "All day" row: tasks with a date but no time */
+.cal-allday {
+    min-height: 40px;
+    cursor: pointer;
 }
-.cal-slot .icon {
-    width: 18px;
-    height: 18px;
-    opacity: 0;
+.cal-allday .cal-card {
+    flex: 0 0 auto;
+    min-height: 0;
+    padding: 5px 8px;
 }
-.cal-slot:hover,
-.cal-slot:focus-visible {
-    background-color: transparent;
-    border-color: var(--input-border);
-    color: var(--text-muted);
-}
-.cal-slot:hover .icon,
-.cal-slot:focus-visible .icon {
-    opacity: 1;
+.cal-allday-label {
+    padding-top: 12px;
 }
 
-/* Phones have no "hover", so show the empty slots' "+" faintly all the time */
-@media (hover: none) {
-    .cal-slot {
-        border-color: var(--border);
-        color: var(--text-muted);
+/* The hours down the side */
+.cal-hours {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    background-color: var(--surface);
+    border-top: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+}
+.cal-hour-label {
+    position: absolute;
+    right: 8px;
+    margin-top: 4px;
+    font-family: "Inter", sans-serif;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+/* One day: a tall column with a thin line at every hour. Tap an empty spot to add a task there. */
+.cal-col {
+    position: relative;
+    border-top: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+    background-color: var(--surface);
+    background-image: repeating-linear-gradient(to bottom,
+        transparent 0, transparent calc(var(--hour) - 1px),
+        var(--border) calc(var(--hour) - 1px), var(--border) var(--hour));
+    cursor: pointer;
+}
+.cal-col.is-today {
+    background-color: var(--surface-2);
+}
+
+/* A timed task: placed at its start time, as tall as it lasts */
+.cal-card.timed {
+    position: absolute;
+    min-height: 0;
+    padding: 4px 7px;
+    gap: 1px;
+    overflow: hidden;
+    border-radius: 7px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+    z-index: 1;
+}
+.cal-card.timed > * {
+    flex-shrink: 0;   /* never squash the name; extra lines are simply cut off at the bottom */
+}
+.cal-card.timed .cal-card-title {
+    font-size: 12.5px;
+    line-height: 1.3;
+}
+.cal-card.timed .cal-card-meta,
+.cal-card.timed .cal-card-status {
+    font-size: 10.5px;
+}
+/* A short task (30 minutes or less): just the name and time */
+.cal-card.timed.short {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 6px;
+}
+.cal-card.timed.short .cal-card-title,
+.cal-card.timed.short .cal-card-meta {
+    flex-shrink: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cal-card.timed.short .cal-card-title {
+    flex-shrink: 0;
+    max-width: 70%;
+}
+.cal-card.timed.short .cal-card-status {
+    display: none;
+}
+
+/* The red "now" line on today's column */
+.cal-now {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background-color: #E5484D;
+    z-index: 2;
+    pointer-events: none;
+}
+.cal-now::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: #E5484D;
+}
+
+/* ----- Task color: dots to pick from ----- */
+.color-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 4px 0;
+}
+.color-dot {
+    width: 28px;
+    height: 28px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.color-dot:hover {
+    transform: scale(1.1);
+}
+/* "Area color": a split dot meaning "use the area's color" */
+.color-dot.auto {
+    background: linear-gradient(135deg, var(--fill-work) 0 50%, var(--fill-ministry) 50% 100%);
+}
+.color-dot[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
+}
+.field.color-field {
+    flex: 1 1 100%;   /* the color dots get their own full row */
+}
+@media (max-width: 600px) {
+    .field.date-field {
+        flex: 1 1 100%;   /* on phones: date on its own row, then From and To side by side */
     }
-    .cal-slot .icon {
-        opacity: 0.45;
-    }
+}
+/* A task with its own color: a colored bar on its side in the list */
+.task.has-color {
+    box-shadow: inset 5px 0 0 var(--task-color);
 }
 
 /* After tapping a calendar box, its task in the list below glows for a moment */
