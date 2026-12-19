@@ -13,7 +13,7 @@
 
 // Change this name if you ever want to throw away all old copies.
 // (Bumped for the AYYEL redesign, so phones download the new look.)
-const CACHE_NAME = "ayyel-v26";
+const CACHE_NAME = "ayyel-v27";
 
 // A separate box for the Google fonts (Cairo + Inter), so they also work offline.
 const FONT_CACHE = "ayyel-fonts";
@@ -122,15 +122,36 @@ self.addEventListener("fetch", function (event) {
     );
 });
 
-// 4. When you click a reminder notification, open (or focus) MYDAY.
+// 4. A reminder sent by the server (Supabase): show it, even when AYYEL is closed.
+self.addEventListener("push", function (event) {
+    let data = {};
+    try {
+        data = event.data ? event.data.json() : {};
+    } catch (error) {
+        data = { body: event.data ? event.data.text() : "" };
+    }
+    event.waitUntil(
+        self.registration.showNotification(data.title || "تذكير من أيّل", {
+            body: data.body || "",
+            tag: data.tag || "ayyel",
+            icon: "icon-192.png",
+            badge: "icon-192.png",
+            lang: "ar",
+            dir: "rtl",
+            data: { url: data.url || "./" }
+        })
+    );
+});
+
+// 5. When you click a reminder notification, open (or focus) AYYEL.
 self.addEventListener("notificationclick", function (event) {
     event.notification.close();
     event.waitUntil(
-        self.clients.matchAll({ type: "window" }).then(function (openWindows) {
+        self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (openWindows) {
             if (openWindows.length > 0) {
                 return openWindows[0].focus();
             }
-            return self.clients.openWindow("./index.html");
+            return self.clients.openWindow("./");
         })
     );
 });

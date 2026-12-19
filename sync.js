@@ -33,6 +33,12 @@
     });
 
     let user = null;
+
+    // For the reminders (script.js): the signed-in session, or null.
+    window.ayyelSession = async function () {
+        const { data } = await sb.auth.getSession();
+        return data ? data.session : null;
+    };
     let syncing = false;
     let syncAgain = false;
     let syncTimer = null;
@@ -295,6 +301,7 @@
 
             await syncProfile();
             lastSyncedAt = new Date();
+            if (typeof scheduleReminderSync === "function") scheduleReminderSync();
         } catch (error) {
             console.warn("Sync failed:", error);
             lastError = navigator.onLine ? "تعذّرت المزامنة. سنحاول مرة أخرى بعد قليل." : "";
@@ -448,6 +455,9 @@
         } else if (!window.confirm("تسجيل الخروج؟ ستبقى مهامك وملاحظاتك محفوظة في حسابك، وستُزال من هذا الجهاز.")) {
             return;
         }
+        // Stop this account's reminders on this phone.
+        try { await sb.rpc("sync_reminders", { items: [] }); } catch (error) { /* reminders may be off */ }
+        try { localStorage.removeItem("myday-push-user"); } catch (error) { /* not important */ }
         await sb.auth.signOut();
         await clearThisDevice();
         showToast("تم تسجيل الخروج.", "i-bell");

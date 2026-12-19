@@ -175,6 +175,7 @@ function saveTasks() {
     } catch (error) {
         console.warn("Could not save tasks:", error);
     }
+    scheduleReminderSync();   // tell the server about the new reminder times
 }
 
 function loadTasks() {
@@ -2065,6 +2066,7 @@ function showToast(message, iconName) {
 
 function showSystemNotification(task) {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
+    if (pushIsOn()) return;   // the server sends this one, so it doesn't arrive twice
 
     const title = "تذكير من أيّل";
     const options = { body: task.text, icon: "icon-192.png", tag: "myday-" + task.id, lang: "ar", dir: "rtl" };
@@ -2102,20 +2104,176 @@ function checkReminders() {
     }
 }
 
+// The bell at the top shows until reminders are fully on (including "when the app is closed").
 function updateNotifyButton() {
-    notifyButton.hidden = !("Notification" in window) || Notification.permission !== "default";
+    if (!("Notification" in window)) {
+        notifyButton.hidden = true;
+        return;
+    }
+    const permission = Notification.permission;
+    notifyButton.hidden = !(permission === "default" || (permission === "granted" && pushSupported() && !pushIsOn()));
 }
 
 notifyButton.addEventListener("click", function () {
     Notification.requestPermission().then(function (answer) {
-        updateNotifyButton();
-        if (answer === "granted") {
-            showToast("تم تفعيل التذكيرات. سيصلك إشعار عند موعد المهمة.", "i-bell");
-        } else {
+        if (answer !== "granted") {
+            updateNotifyButton();
             showToast("ستظهر التذكيرات داخل التطبيق فقط.", "i-bell");
+            return;
         }
+        if (!pushSupported()) {
+            updateNotifyButton();
+            showToast("تم تفعيل التذكيرات. سيصلك إشعار عند موعد المهمة والتطبيق مفتوح.", "i-bell");
+            return;
+        }
+        return enablePush().then(function () {
+            updateNotifyButton();
+            showToast("تم تفعيل التنبيهات. هتوصلك في معادها حتى لو أيّل مقفول.", "i-bell");
+        }).catch(function (error) {
+            console.warn("Push setup failed:", error);
+            updateNotifyButton();
+            if (error && error.notSignedIn) {
+                showToast("سجّل دخولك أولًا من ملفي الشخصي، ثم اضغط الجرس مرة أخرى لتصلك التنبيهات والتطبيق مغلق.", "i-bell");
+                return;
+            }
+            showToast("التنبيهات شغالة والتطبيق مفتوح بس. ما قدرناش نوصل للسيرفر، دوس على الجرس تاني بعد شوية.", "i-bell");
+        });
     });
 });
+
+
+// ---------- 12b. Reminders from the server (they arrive even when AYYEL is closed) ----------
+// How it works:
+//   1. You sign in to your account (ملفي الشخصي ← حسابي).
+//   2. The phone registers for notifications ("push") and gives Supabase its address.
+//   3. After every change, the app sends Supabase the list of upcoming reminder times.
+//   4. Every minute Supabase checks the times and sends the notification to the phone.
+// The publishable key below is meant to be inside apps: it is safe to be public.
+var CLOUD_URL = "https://enonamzwyysxprsazweb.supabase.co";
+var CLOUD_KEY = "sb_publishable_j0RRWNc8k9PmC4d6eOQlhA_b3p4yjG1";
+var PUSH_KEY = "myday-push";                 // "on" once this phone is registered
+var PUSH_USER_KEY = "myday-push-user";       // which account the phone was registered with
+var VAPID_CACHE_KEY = "myday-vapid";         // the server's public key
+var reminderSyncTimer = null;
+
+function pushSupported() {
+    return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+function pushIsOn() {
+    return "Notification" in window && Notification.permission === "granted" && loadSetting(PUSH_KEY, "") === "on";
+}
+
+// Uses the account you signed in with (ملفي الشخصي ← حسابي, see sync.js).
+// Reminders need an account, so the server knows whose phone to wake up.
+async function cloudSession() {
+    const session = typeof window.ayyelSession === "function" ? await window.ayyelSession() : null;
+    if (!session || !session.access_token) {
+        const error = new Error("not signed in");
+        error.notSignedIn = true;
+        throw error;
+    }
+    return { access_token: session.access_token, user_id: session.user ? session.user.id : "" };
+}
+
+// Calls one of the functions from supabase/1-setup.sql
+async function cloudCall(name, args) {
+    const session = await cloudSession();
+    const response = await fetch(CLOUD_URL + "/rest/v1/rpc/" + name, {
+        method: "POST",
+        headers: {
+            apikey: CLOUD_KEY,
+            Authorization: "Bearer " + session.access_token,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify(args)
+    });
+    if (!response.ok) throw new Error(name + " failed: " + response.status + " " + await response.text());
+    return session;
+}
+
+// The server's public key (asked once, then remembered)
+async function getVapidKey() {
+    const saved = loadSetting(VAPID_CACHE_KEY, "");
+    if (saved) return saved;
+    const response = await fetch(CLOUD_URL + "/functions/v1/send-reminders");
+    const data = await response.json();
+    if (!data.publicKey) throw new Error("The server has no public key yet");
+    saveSetting(VAPID_CACHE_KEY, data.publicKey);
+    return data.publicKey;
+}
+
+function base64UrlToBytes(text) {
+    const base64 = (text + "===".slice((text.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(base64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+}
+
+async function savePushSubscription(subscription) {
+    const info = subscription.toJSON();
+    const session = await cloudCall("save_push_subscription", {
+        p_endpoint: info.endpoint, p_p256dh: info.keys.p256dh, p_auth: info.keys.auth
+    });
+    saveSetting(PUSH_USER_KEY, session.user_id || "");
+}
+
+// Called when you tap the bell
+async function enablePush() {
+    await cloudSession();   // stops here with a clear message if you are not signed in
+    const key = await getVapidKey();
+    const registration = await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: base64UrlToBytes(key)
+        });
+    }
+    await savePushSubscription(subscription);
+    saveSetting(PUSH_KEY, "on");
+    await syncRemindersNow();
+}
+
+// Sends the server every upcoming reminder (tasks not done, with a date and a time)
+async function syncRemindersNow() {
+    if (!pushIsOn()) return;
+    const session = await cloudSession();
+
+    // A different account on this phone: register the phone for that account
+    if (loadSetting(PUSH_USER_KEY, "") !== session.user_id) {
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+            saveSetting(PUSH_KEY, "");
+            updateNotifyButton();
+            return;
+        }
+        await savePushSubscription(subscription);
+    }
+
+    const fromNow = Date.now() - 60 * 1000;
+    const items = tasks
+        .filter(function (task) { return !task.done && task.dueDate && task.dueTime; })
+        .map(function (task) {
+            return { task_id: String(task.id), title: task.text, remind_at: reminderMoment(task).toISOString() };
+        })
+        .filter(function (item) { return new Date(item.remind_at).getTime() > fromNow; })
+        .slice(0, 500);
+    await cloudCall("sync_reminders", { items: items });
+}
+
+// Waits a moment (so many quick changes become one message), then syncs
+function scheduleReminderSync() {
+    if (!pushIsOn()) return;
+    clearTimeout(reminderSyncTimer);
+    reminderSyncTimer = setTimeout(function () {
+        syncRemindersNow().catch(function (error) { console.warn("Reminder sync failed:", error); });
+    }, 1500);
+}
+
+window.addEventListener("online", scheduleReminderSync);
 
 
 // ---------- 13. Dark mode ----------
@@ -3397,6 +3555,11 @@ renderProfile(false);
 updateNotifyButton();
 showView(currentView);
 checkReminders();
+// Get the server's key ready ahead of time (so tapping the bell is quick), and resend reminders
+if (pushSupported() && Notification.permission !== "denied") {
+    getVapidKey().catch(function () { /* the server isn't set up yet: try again next time */ });
+}
+scheduleReminderSync();
 
 // Every 30 seconds: check reminders, and notice when a new day has started
 // (then the greeting, "Today" and the Daily Ascent start fresh by themselves).
