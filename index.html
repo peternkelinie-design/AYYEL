@@ -22,6 +22,8 @@
 
     <link rel="stylesheet" href="style.css">
     <script src="script.js" defer></script>
+    <script src="supabase.js" defer></script>
+    <script src="sync.js" defer></script>
 </head>
 
 <body>
@@ -560,6 +562,40 @@
                 <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
             </button>
         </div>
+
+        <section class="menu-section account-section" id="account-section" aria-labelledby="account-heading">
+            <h3 id="account-heading" class="menu-label">حسابي</h3>
+
+            <!-- Not signed in -->
+            <div id="account-signed-out">
+                <p class="account-intro">سجّل الدخول لتُحفظ مهامك وملاحظاتك في حسابك وتظهر على كل أجهزتك.</p>
+                <form id="account-form" class="profile-form" novalidate>
+                    <label class="field">
+                        <span>البريد الإلكتروني</span>
+                        <input type="email" id="account-email" autocomplete="email" inputmode="email" dir="ltr" placeholder="name@example.com" required>
+                    </label>
+                    <label class="field">
+                        <span>كلمة المرور</span>
+                        <input type="password" id="account-password" autocomplete="current-password" dir="ltr" minlength="8" required>
+                    </label>
+                    <p class="account-message" id="account-message" role="alert" hidden></p>
+                    <div class="profile-actions">
+                        <button type="submit" id="account-signin">دخول</button>
+                        <button type="button" class="secondary" id="account-signup">إنشاء حساب</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Signed in -->
+            <div id="account-signed-in" hidden>
+                <p class="account-email" id="account-email-text" dir="ltr"></p>
+                <p class="account-status" id="account-status" aria-live="polite"></p>
+                <div class="profile-actions">
+                    <button type="button" class="secondary" id="account-sync">مزامنة الآن</button>
+                    <button type="button" class="secondary" id="account-signout">تسجيل الخروج</button>
+                </div>
+            </div>
+        </section>
 
         <section class="menu-section" aria-label="الملف الشخصي">
             <!-- Shown once you have a profile -->

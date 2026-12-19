@@ -13,7 +13,7 @@
 
 // Change this name if you ever want to throw away all old copies.
 // (Bumped for the AYYEL redesign, so phones download the new look.)
-const CACHE_NAME = "ayyel-v25";
+const CACHE_NAME = "ayyel-v26";
 
 // A separate box for the Google fonts (Cairo + Inter), so they also work offline.
 const FONT_CACHE = "ayyel-fonts";
@@ -24,6 +24,8 @@ const APP_FILES = [
     "./index.html",
     "./style.css",
     "./script.js",
+    "./supabase.js",
+    "./sync.js",
     "./manifest.webmanifest",
     "./icon.svg",
     "./logo-mark.svg",
