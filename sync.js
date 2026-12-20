@@ -64,6 +64,7 @@
             uid: uid,
             tasks: { hashes: {}, pulledAt: null },
             notes: { hashes: {}, pulledAt: null },
+            checklist: { hashes: {}, pulledAt: null },
             uploadedImages: {}
         };
     }
@@ -73,6 +74,7 @@
             const saved = JSON.parse(localStorage.getItem(SYNC_KEY) || "null");
             if (saved && saved.uid === uid && saved.tasks && saved.notes) {
                 saved.uploadedImages = saved.uploadedImages || {};
+                saved.checklist = saved.checklist || { hashes: {}, pulledAt: null };
                 return saved;
             }
         } catch (error) { /* broken: start fresh */ }
@@ -115,7 +117,7 @@
     // "kind" is "tasks" or "notes". Returns true if the list on this device changed.
     async function syncTable(kind, state) {
         const tableState = state[kind];
-        const live = function () { return kind === "tasks" ? tasks : notes; };
+        const live = function () { return kind === "tasks" ? tasks : kind === "notes" ? notes : checklist; };
 
         // 1. Download what changed on the server since last time.
         //    (Only collected here; applied below in one go, so nothing you
@@ -180,7 +182,9 @@
         tableState.pulledAt = newest;
         if (changed) {
             // Save right away, so this device and the sync notes never disagree.
-            if (kind === "tasks") originalSaveTasks(); else originalSaveNotes();
+            if (kind === "tasks") originalSaveTasks();
+            else if (kind === "notes") originalSaveNotes();
+            else originalSaveChecklist();
         }
 
         // 3. Upload what changed on this device.
@@ -291,10 +295,19 @@
             const notesChanged = await syncTable("notes", state);
             saveState(state);
 
+            // The Day Checklist (its own try: if its table isn't set up yet, the rest still syncs).
+            let checklistChanged = false;
+            try {
+                checklistChanged = await syncTable("checklist", state);
+                saveState(state);
+            } catch (error) {
+                console.warn("Checklist sync skipped:", error && error.message);
+            }
+
             const picturesArrived = await syncImages(state);
             saveState(state);
 
-            if (tasksChanged || notesChanged || picturesArrived) {
+            if (tasksChanged || notesChanged || checklistChanged || picturesArrived) {
                 renderTasks();
                 if (picturesArrived && typeof currentView !== "undefined" && currentView === "notes") renderNotes();
             }
@@ -326,12 +339,17 @@
     // ---------- Sync automatically after every save in the app ----------
     const originalSaveTasks = window.saveTasks;
     const originalSaveNotes = window.saveNotes;
+    const originalSaveChecklist = window.saveChecklist;
     window.saveTasks = function () {
         originalSaveTasks();
         scheduleSync();
     };
     window.saveNotes = function () {
         originalSaveNotes();
+        scheduleSync();
+    };
+    window.saveChecklist = function () {
+        originalSaveChecklist();
         scheduleSync();
     };
 
@@ -436,8 +454,10 @@
         notes.forEach(function (note) { imageIdsIn(note.html || "").forEach(function (id) { imageIds.push(id); }); });
         tasks = [];
         notes = [];
+        checklist = [];
         originalSaveTasks();
         originalSaveNotes();
+        originalSaveChecklist();
         try { await deleteImages(imageIds); } catch (error) { /* not important */ }
         try { localStorage.removeItem(SYNC_KEY); } catch (error) { /* not important */ }
         profile = null;

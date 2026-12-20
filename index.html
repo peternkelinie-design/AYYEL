@@ -48,6 +48,7 @@
         <symbol id="i-today" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.2"/></symbol>
         <symbol id="i-list" viewBox="0 0 24 24"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="M3.8 6.5l1.4 1.4L7.8 5.3M3.8 12l1.4 1.4 2.6-2.6M3.8 17.5l1.4 1.4 2.6-2.6"/></symbol>
         <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+        <symbol id="i-checklist" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M7.8 9l1.4 1.4 2.4-2.4M13.5 9.2h3M7.8 14.6l1.4 1.4 2.4-2.4M13.5 14.8h3"/></symbol>
         <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
         <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
         <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></symbol>
@@ -82,6 +83,10 @@
                     <svg class="icon" aria-hidden="true"><use href="#i-today"/></svg>
                     <span>Today</span>
                     <span class="tab-count" hidden></span>
+                </button>
+                <button type="button" class="view-tab" data-view="checklist" aria-pressed="false">
+                    <svg class="icon" aria-hidden="true"><use href="#i-checklist"/></svg>
+                    <span>Day Checklist</span>
                 </button>
                 <button type="button" class="view-tab active" data-view="all" aria-pressed="true">
                     <svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>
@@ -424,6 +429,41 @@
                     <div id="note-list" class="note-list"></div>
                 </div>
             </section>
+
+            <!-- ===== Day Checklist (Day Checklist view only) ===== -->
+            <section id="checklist-panel" class="checklist-panel" aria-labelledby="checklist-heading" lang="en" dir="ltr" hidden>
+                <div class="panel-head checklist-head">
+                    <div>
+                        <h2 id="checklist-heading">Day Checklist</h2>
+                        <p id="checklist-date" class="checklist-date"></p>
+                    </div>
+                    <div class="checklist-nav">
+                        <button type="button" id="checklist-prev" class="icon-btn small" aria-label="Previous day" title="Previous day">
+                            <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg>
+                        </button>
+                        <button type="button" id="checklist-today" class="secondary checklist-today-btn" hidden>Today</button>
+                        <button type="button" id="checklist-next" class="icon-btn small" aria-label="Next day" title="Next day">
+                            <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card checklist-card">
+                    <form id="checklist-form" class="checklist-form" autocomplete="off">
+                        <label for="checklist-input" class="visually-hidden">New checklist item</label>
+                        <input type="text" id="checklist-input" maxlength="200" dir="auto" placeholder="Add a quick item…" enterkeyhint="done">
+                        <button type="submit" class="checklist-add" aria-label="Add item">
+                            <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+                        </button>
+                    </form>
+                    <div class="checklist-progress" id="checklist-progress" hidden>
+                        <span id="checklist-progress-text"></span>
+                        <span class="checklist-bar"><span id="checklist-bar-fill"></span></span>
+                    </div>
+                    <ul id="checklist-list" class="checklist-list"></ul>
+                    <p id="checklist-empty" class="checklist-empty">Nothing on this day's list yet. Type above and press Enter.</p>
+                </div>
+            </section>
         </main>
     </div>
 
@@ -433,6 +473,10 @@
             <svg class="icon" aria-hidden="true"><use href="#i-today"/></svg>
             <span>Today</span>
             <span class="tab-count" hidden></span>
+        </button>
+        <button type="button" class="view-tab" data-view="checklist" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-checklist"/></svg>
+            <span>Checklist</span>
         </button>
         <button type="button" class="view-tab active" data-view="all" aria-pressed="true">
             <svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>

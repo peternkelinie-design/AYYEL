@@ -405,6 +405,10 @@ function renderTasks() {
     document.body.classList.toggle("notes-page", currentView === "notes");
     notesPanel.hidden = currentView !== "notes";
     if (currentView === "notes") renderNotes();
+    // The Day Checklist page: only today's quick checklist.
+    document.body.classList.toggle("checklist-page", currentView === "checklist");
+    checklistPanel.hidden = currentView !== "checklist";
+    if (currentView === "checklist") renderChecklist();
     toolbar.hidden = currentView !== "all";
     calendar.hidden = currentView !== "calendar";
 
@@ -1739,6 +1743,12 @@ function showView(view) {
         window.scrollTo(0, 0);
     }
 
+    // The Day Checklist always opens on today.
+    if (view === "checklist") {
+        checklistDay = todayString();
+        window.scrollTo(0, 0);
+    }
+
     renderTasks();
 }
 
@@ -1777,6 +1787,11 @@ quickAddButton.addEventListener("click", function () {
     // On the Notes page, "Add" starts a new note.
     if (currentView === "notes") {
         openNote(null);
+        return;
+    }
+    // On the Day Checklist, "Add" goes to the checklist box.
+    if (currentView === "checklist") {
+        checklistInput.focus();
         return;
     }
     // The Tasks page has no add box, so go back to Today first.
@@ -2432,6 +2447,144 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
         console.warn("Service worker failed:", error);
     });
 }
+
+
+// ---------- 15a. Day Checklist ----------
+// A quick list for one day: just text and a tick. No time, no area.
+// Each item looks like: { id: 1734600000000, date: "2026-12-20", text: "Call the bank", done: false }
+// Saved on this device (like tasks), and synced to your account by sync.js.
+const CHECKLIST_KEY = "ayyel-checklist";
+const checklistPanel = document.getElementById("checklist-panel");
+const checklistDateText = document.getElementById("checklist-date");
+const checklistForm = document.getElementById("checklist-form");
+const checklistInput = document.getElementById("checklist-input");
+const checklistList = document.getElementById("checklist-list");
+const checklistEmpty = document.getElementById("checklist-empty");
+const checklistProgress = document.getElementById("checklist-progress");
+const checklistProgressText = document.getElementById("checklist-progress-text");
+const checklistBarFill = document.getElementById("checklist-bar-fill");
+const checklistTodayButton = document.getElementById("checklist-today");
+
+let checklist = loadChecklist();
+let checklistDay = todayString();
+
+function loadChecklist() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(CHECKLIST_KEY) || "[]");
+        if (!Array.isArray(saved)) return [];
+        return saved.filter(function (item) {
+            return item && typeof item.text === "string" && typeof item.date === "string";
+        }).map(function (item) {
+            return {
+                id: Number(item.id) || Date.now(),
+                date: item.date,
+                text: item.text.slice(0, 200),
+                done: item.done === true
+            };
+        });
+    } catch (error) {
+        return [];
+    }
+}
+
+function saveChecklist() {
+    try {
+        localStorage.setItem(CHECKLIST_KEY, JSON.stringify(checklist));
+    } catch (error) {
+        console.warn("Could not save the checklist:", error);
+    }
+}
+
+function renderChecklist() {
+    const today = todayString();
+    const date = new Date(checklistDay + "T00:00:00");
+    const longDate = date.toLocaleDateString(LIST_LOCALE, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    checklistDateText.textContent = checklistDay === today ? "Today · " + longDate
+        : checklistDay === shiftDate(today, -1) ? "Yesterday · " + longDate
+        : checklistDay === shiftDate(today, 1) ? "Tomorrow · " + longDate
+        : longDate;
+    checklistTodayButton.hidden = checklistDay === today;
+
+    const items = checklist.filter(function (item) { return item.date === checklistDay; });
+    const doneCount = items.filter(function (item) { return item.done; }).length;
+
+    checklistList.innerHTML = "";
+    items.forEach(function (item) {
+        checklistList.appendChild(createChecklistItem(item));
+    });
+
+    checklistEmpty.hidden = items.length > 0;
+    checklistProgress.hidden = items.length === 0;
+    checklistProgressText.textContent = doneCount + " of " + items.length + " done";
+    checklistBarFill.style.width = (items.length ? Math.round(doneCount / items.length * 100) : 0) + "%";
+}
+
+function createChecklistItem(item) {
+    const li = document.createElement("li");
+    li.className = "checklist-item" + (item.done ? " done" : "");
+
+    const label = document.createElement("label");
+    label.className = "checklist-label";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = item.done;
+    checkbox.addEventListener("change", function () {
+        item.done = checkbox.checked;
+        playSound(item.done ? "check" : "uncheck");
+        saveChecklist();
+        renderChecklist();
+    });
+
+    const text = document.createElement("span");
+    text.className = "checklist-text";
+    text.dir = "auto";
+    text.textContent = item.text;
+
+    label.append(checkbox, text);
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "icon-btn small checklist-remove";
+    remove.setAttribute("aria-label", "Delete “" + item.text + "”");
+    remove.title = "Delete";
+    remove.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>';
+    remove.addEventListener("click", function () {
+        checklist = checklist.filter(function (other) { return other !== item; });
+        saveChecklist();
+        renderChecklist();
+    });
+
+    li.append(label, remove);
+    return li;
+}
+
+checklistForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    const text = checklistInput.value.trim();
+    if (text === "") {
+        checklistInput.focus();
+        return;
+    }
+    checklist.push({ id: Date.now(), date: checklistDay, text: text.slice(0, 200), done: false });
+    checklistInput.value = "";
+    saveChecklist();
+    renderChecklist();
+    checklistInput.focus();   // ready for the next item
+});
+
+document.getElementById("checklist-prev").addEventListener("click", function () {
+    checklistDay = shiftDate(checklistDay, -1);
+    renderChecklist();
+});
+document.getElementById("checklist-next").addEventListener("click", function () {
+    checklistDay = shiftDate(checklistDay, 1);
+    renderChecklist();
+});
+checklistTodayButton.addEventListener("click", function () {
+    checklistDay = todayString();
+    renderChecklist();
+});
 
 
 // ---------- 15b. Notes ----------
