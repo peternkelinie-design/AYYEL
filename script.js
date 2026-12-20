@@ -411,6 +411,7 @@ function renderTasks() {
     if (currentView === "checklist") renderChecklist();
     toolbar.hidden = currentView !== "all";
     calendar.hidden = currentView !== "calendar";
+    if (currentView !== "calendar") calChecklist.hidden = true;
 
     if (currentView === "all") {
         renderDayStrip();
@@ -420,6 +421,7 @@ function renderTasks() {
     } else {
         tasksHeading.textContent = "Tasks on " + formatDate(selectedDate);
         renderCalendar();
+        renderCalendarChecklist();
     }
 
     const visibleTasks = getVisibleTasks();
@@ -1676,6 +1678,16 @@ function renderMonth() {
             more.textContent = "+" + (dayTasks.length - 3) + " more";
             chips.appendChild(more);
         }
+        // The Day Checklist of this day: "✓ 2/5"
+        const dayChecklist = checklistOn(dateText);
+        if (dayChecklist.length > 0) {
+            const doneCount = dayChecklist.filter(function (item) { return item.done; }).length;
+            const listChip = document.createElement("span");
+            listChip.className = "chip checklist-chip" + (doneCount === dayChecklist.length ? " all-done" : "");
+            listChip.textContent = "✓ " + doneCount + "/" + dayChecklist.length;
+            listChip.title = "Day Checklist: " + doneCount + " of " + dayChecklist.length + " done";
+            chips.appendChild(listChip);
+        }
         cell.appendChild(chips);
 
         cell.addEventListener("click", function () {
@@ -2465,8 +2477,37 @@ const checklistProgressText = document.getElementById("checklist-progress-text")
 const checklistBarFill = document.getElementById("checklist-bar-fill");
 const checklistTodayButton = document.getElementById("checklist-today");
 
+const calChecklist = document.getElementById("cal-checklist");
+const calChecklistList = document.getElementById("cal-checklist-list");
+const calChecklistCount = document.getElementById("cal-checklist-count");
+
 let checklist = loadChecklist();
 let checklistDay = todayString();
+
+// The items of one day, in the order you added them.
+function checklistOn(dateText) {
+    return checklist.filter(function (item) { return item.date === dateText; });
+}
+
+// In the Calendar: the chosen day's checklist, under the calendar.
+function renderCalendarChecklist() {
+    const items = checklistOn(selectedDate);
+    calChecklist.hidden = items.length === 0;
+    if (items.length === 0) return;
+    const doneCount = items.filter(function (item) { return item.done; }).length;
+    calChecklistCount.textContent = doneCount + " of " + items.length + " done";
+    calChecklistList.innerHTML = "";
+    items.forEach(function (item) {
+        calChecklistList.appendChild(createChecklistItem(item));
+    });
+}
+
+// Opens the Day Checklist page on a given day.
+function openChecklistOn(dateText) {
+    showView("checklist");
+    checklistDay = dateText;
+    renderChecklist();
+}
 
 function loadChecklist() {
     try {
@@ -2505,7 +2546,7 @@ function renderChecklist() {
         : longDate;
     checklistTodayButton.hidden = checklistDay === today;
 
-    const items = checklist.filter(function (item) { return item.date === checklistDay; });
+    const items = checklistOn(checklistDay);
     const doneCount = items.filter(function (item) { return item.done; }).length;
 
     checklistList.innerHTML = "";
@@ -2533,7 +2574,7 @@ function createChecklistItem(item) {
         item.done = checkbox.checked;
         playSound(item.done ? "check" : "uncheck");
         saveChecklist();
-        renderChecklist();
+        renderTasks();   // redraws the checklist page or the calendar, wherever you are
     });
 
     const text = document.createElement("span");
@@ -2552,7 +2593,7 @@ function createChecklistItem(item) {
     remove.addEventListener("click", function () {
         checklist = checklist.filter(function (other) { return other !== item; });
         saveChecklist();
-        renderChecklist();
+        renderTasks();
     });
 
     li.append(label, remove);
@@ -2580,6 +2621,9 @@ document.getElementById("checklist-prev").addEventListener("click", function () 
 document.getElementById("checklist-next").addEventListener("click", function () {
     checklistDay = shiftDate(checklistDay, 1);
     renderChecklist();
+});
+document.getElementById("cal-checklist-open").addEventListener("click", function () {
+    openChecklistOn(selectedDate);
 });
 checklistTodayButton.addEventListener("click", function () {
     checklistDay = todayString();

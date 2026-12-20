@@ -376,6 +376,19 @@
                     </div>
                 </div>
 
+                <!-- The Day Checklist of the chosen day (Calendar view only) -->
+                <div id="cal-checklist" class="card cal-checklist" hidden>
+                    <div class="cal-checklist-head">
+                        <h3>
+                            <svg class="icon" aria-hidden="true"><use href="#i-checklist"/></svg>
+                            <span>Day Checklist</span>
+                        </h3>
+                        <span id="cal-checklist-count" class="cal-checklist-count"></span>
+                        <button type="button" id="cal-checklist-open" class="secondary cal-checklist-open">Open</button>
+                    </div>
+                    <ul id="cal-checklist-list" class="checklist-list"></ul>
+                </div>
+
                 <div class="panel-head">
                     <h2 id="tasks-heading">All Tasks</h2>
                     <p id="task-counter" aria-live="polite"></p>

@@ -3353,6 +3353,7 @@ button.danger:hover {
 }
 .checklist-item.done .checklist-text {
     text-decoration: line-through;
+    text-decoration-color: var(--strike-red);
     text-decoration-thickness: 2px;
     color: var(--text-muted);
     font-weight: 400;
@@ -3372,4 +3373,56 @@ button.danger:hover {
 }
 .checklist-empty[hidden] {
     display: none;
+}
+
+:root {
+    --strike-red: #E03131;
+}
+:root[data-theme="dark"] {
+    --strike-red: #FF6B6B;
+}
+
+/* The Day Checklist in the Calendar */
+.cal-checklist-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 4px;
+}
+.cal-checklist-head h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: "Inter", sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+}
+.cal-checklist-head .icon {
+    width: 20px;
+    height: 20px;
+}
+.cal-checklist-count {
+    flex: 1;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+.cal-checklist-open {
+    min-height: 34px;
+    padding: 5px 14px;
+    font-size: 13.5px;
+}
+.chip.checklist-chip {
+    background-color: transparent;
+    color: var(--forest);
+    border: 1px dashed var(--sage);
+    font-weight: 700;
+}
+:root[data-theme="dark"] .chip.checklist-chip {
+    color: var(--sage);
+}
+.chip.checklist-chip.all-done {
+    background-color: var(--sage);
+    color: #fff;
+    border-style: solid;
 }
