@@ -2203,7 +2203,7 @@ async function cloudSession() {
     return { access_token: session.access_token, user_id: session.user ? session.user.id : "" };
 }
 
-// Calls one of the functions from supabase/1-setup.sql
+// Calls one of the functions from supabase/2-reminders-setup.sql
 async function cloudCall(name, args) {
     const session = await cloudSession();
     const response = await fetch(CLOUD_URL + "/rest/v1/rpc/" + name, {
