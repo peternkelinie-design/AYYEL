@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AYYEL · مفاتيح التنبيهات</title>
+<style>
+    body { font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: #F4F1E9; color: #18352D; max-width: 640px; margin: 40px auto; padding: 0 20px; line-height: 1.7; }
+    h1 { font-size: 22px; }
+    .box { background: #fff; border: 1px solid #DCD5C4; border-radius: 12px; padding: 16px; margin: 16px 0; }
+    label { font-weight: 700; display: block; margin-bottom: 6px; }
+    .name { font-family: Consolas, monospace; background: #EFE9DC; padding: 2px 6px; border-radius: 6px; }
+    textarea { width: 100%; box-sizing: border-box; font-family: Consolas, monospace; font-size: 13px; direction: ltr; padding: 8px; border-radius: 8px; border: 1px solid #DCD5C4; resize: none; }
+    button { background: #18352D; color: #fff; border: 0; border-radius: 10px; padding: 10px 18px; font-size: 15px; cursor: pointer; }
+    .copy { background: #B78353; padding: 6px 12px; font-size: 13px; margin-top: 6px; }
+    .warn { color: #9B2C2C; font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>مفاتيح التنبيهات لأيّل</h1>
+<p>الصفحة دي بتعمل المفتاحين على جهازك بس، ومش بتبعت أي حاجة لأي مكان.</p>
+<button id="make">اعمل المفاتيح</button>
+
+<div id="out" hidden>
+    <div class="box">
+        <label>الاسم في Supabase: <span class="name">VAPID_PUBLIC_KEY</span></label>
+        <textarea id="pub" rows="3" readonly></textarea>
+        <button class="copy" data-for="pub">انسخ</button>
+    </div>
+    <div class="box">
+        <label>الاسم في Supabase: <span class="name">VAPID_PRIVATE_KEY</span></label>
+        <textarea id="priv" rows="2" readonly></textarea>
+        <button class="copy" data-for="priv">انسخ</button>
+        <p class="warn">المفتاح ده سري: حطه في Supabase بس، وما تبعتهوش لحد.</p>
+    </div>
+    <p>بعد ما تحطهم الاتنين في Supabase، اقفل الصفحة دي. لو دوست "اعمل المفاتيح" تاني هيطلع مفاتيح جديدة مختلفة.</p>
+</div>
+
+<script>
+function toBase64Url(bytes) {
+    let text = "";
+    new Uint8Array(bytes).forEach(function (b) { text += String.fromCharCode(b); });
+    return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+document.getElementById("make").addEventListener("click", async function () {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const publicRaw = await crypto.subtle.exportKey("raw", pair.publicKey);
+    const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    document.getElementById("pub").value = toBase64Url(publicRaw);
+    document.getElementById("priv").value = privateJwk.d;
+    document.getElementById("out").hidden = false;
+    this.hidden = true;
+});
+
+document.querySelectorAll(".copy").forEach(function (button) {
+    button.addEventListener("click", function () {
+        const field = document.getElementById(button.dataset.for);
+        field.select();
+        navigator.clipboard.writeText(field.value).then(function () {
+            button.textContent = "اتنسخ ✓";
+            setTimeout(function () { button.textContent = "انسخ"; }, 1500);
+        });
+    });
+});
+</script>
+</body>
+</html>
