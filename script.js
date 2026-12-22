@@ -1412,6 +1412,7 @@ function showTaskHoverTip(element, task) {
     meta.textContent = [task.dueTime ? timeRange(task) : "", areaName(task.category), task.done ? "✓ Done" : PRIORITY_LABELS[task.priority]]
         .filter(Boolean).join(" · ");
     taskHoverTip.append(text, meta);
+    paintTask(taskHoverTip, task);   // the same color as the task itself
     taskHoverTip.hidden = false;
 
     // Below the task if there is room, otherwise above it; always inside the window.

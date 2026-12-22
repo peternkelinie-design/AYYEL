@@ -2673,6 +2673,7 @@ button.danger:hover {
 }
 
 /* Hover a task in the calendar: its full text in a small box (script.js: addTaskHoverTip) */
+/* Its colors come from the task (script.js: paintTask); these are only a fallback. */
 .task-hover-tip {
     position: fixed;
     z-index: 40;
@@ -2681,6 +2682,7 @@ button.danger:hover {
     border-radius: var(--radius-sm);
     background-color: var(--forest);
     color: var(--ivory);
+    border: 1px solid rgba(0, 0, 0, 0.08);   /* keeps light colors apart from the page */
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
     pointer-events: none;   /* never gets in the way of the mouse */
 }
