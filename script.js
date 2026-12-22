@@ -395,6 +395,7 @@ function getVisibleTasks() {
 // ---------- 6. Drawing the page ----------
 
 function renderTasks() {
+    hideTaskHoverTip();     // the task under the mouse may be redrawn
     refreshAreaOptions();   // your own areas, in both dropdowns
     // The "Tasks" page is a clean list: style.css hides the message, stats,
     // Daily Ascent and Quick Add while this class is on.
@@ -1387,6 +1388,52 @@ function renderCalendar() {
     }
 }
 
+// Hover a task in the calendar with the mouse: a small box shows its full text.
+// (Boxes in the calendar are often too small for the whole name.) Mouse only: on a phone, a tap already opens the task.
+const taskHoverTip = document.createElement("div");
+taskHoverTip.className = "task-hover-tip";
+taskHoverTip.setAttribute("role", "tooltip");
+taskHoverTip.hidden = true;
+document.body.appendChild(taskHoverTip);
+
+function hideTaskHoverTip() {
+    taskHoverTip.hidden = true;
+}
+
+function showTaskHoverTip(element, task) {
+    taskHoverTip.innerHTML = "";
+    const text = document.createElement("div");
+    text.className = "task-hover-tip-text";
+    text.dir = "auto";
+    text.textContent = task.text;
+    const meta = document.createElement("div");
+    meta.className = "task-hover-tip-meta";
+    meta.dir = "ltr";   // time, area and priority are English
+    meta.textContent = [task.dueTime ? timeRange(task) : "", areaName(task.category), task.done ? "✓ Done" : PRIORITY_LABELS[task.priority]]
+        .filter(Boolean).join(" · ");
+    taskHoverTip.append(text, meta);
+    taskHoverTip.hidden = false;
+
+    // Below the task if there is room, otherwise above it; always inside the window.
+    const box = element.getBoundingClientRect();
+    const tip = taskHoverTip.getBoundingClientRect();
+    const gap = 6;
+    let top = box.bottom + gap;
+    if (top + tip.height > window.innerHeight - 8) top = Math.max(8, box.top - tip.height - gap);
+    const left = Math.min(Math.max(8, box.left), window.innerWidth - tip.width - 8);
+    taskHoverTip.style.top = top + "px";
+    taskHoverTip.style.left = left + "px";
+}
+
+function addTaskHoverTip(element, task) {
+    element.addEventListener("pointerenter", function (event) {
+        if (event.pointerType === "mouse") showTaskHoverTip(element, task);
+    });
+    element.addEventListener("pointerleave", hideTaskHoverTip);
+    element.addEventListener("click", hideTaskHoverTip);
+}
+window.addEventListener("scroll", hideTaskHoverTip, true);
+
 // One task box in the Day/Week grid, filled with its area's color.
 function createCalendarCard(task) {
     const card = document.createElement("button");
@@ -1410,6 +1457,7 @@ function createCalendarCard(task) {
 
     card.append(title, meta, status);
     card.setAttribute("aria-label", task.text + ", " + meta.textContent + (task.done ? ", done" : ""));
+    addTaskHoverTip(card, task);
 
     // Tap a box: show that day's list below, and point at this task in it.
     card.addEventListener("click", function () {
@@ -1670,6 +1718,7 @@ function renderMonth() {
             if (task.done) chip.classList.add("done");
             chip.dir = "auto";
             chip.textContent = task.text;
+            addTaskHoverTip(chip, task);
             chips.appendChild(chip);
         });
         if (dayTasks.length > 3) {
