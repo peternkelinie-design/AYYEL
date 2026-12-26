@@ -118,7 +118,8 @@ const LOCALE = "ar-EG-u-nu-latn";
 const LIST_LOCALE = "en-US";
 
 // Saved tasks keep English values ("Work").
-// Arabic names are shown in the sidebar; English names in the task list.
+// English names are shown everywhere (sidebar + task list). The Arabic names
+// are still understood when you type an area, e.g. "الخدمة" → "Ministry".
 const CATEGORY_LABELS = { Work: "العمل", Ministry: "الخدمة", Personal: "شخصي", Home: "المنزل" };
 const CATEGORY_NAMES = { Work: "Work", Ministry: "Ministry & Service", Personal: "Personal", Home: "Home" };
 const PRIORITY_LABELS = { high: "High priority", medium: "Medium priority", low: "Low priority" };

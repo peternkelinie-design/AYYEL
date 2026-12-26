@@ -45,15 +45,15 @@
     --sidebar-active: rgba(244, 241, 233, 0.10);
 
     /* Category colors (background / text) */
-    --work-bg: #E2EAE5;      --work-text: #18352D;     --work-dot: #18352D;
+    --work-bg: #EAEFE6;      --work-text: #46583F;     --work-dot: #A4B39A;
     --ministry-bg: #F3E8DC;  --ministry-text: #7B5230; --ministry-dot: #B78353;
-    --personal-bg: #EAEFE6;  --personal-text: #46583F; --personal-dot: #A4B39A;
+    --personal-bg: #E2EAE5;  --personal-text: #18352D; --personal-dot: #18352D;
     --home-bg: #ECE7DD;      --home-text: #5B5146;     --home-dot: #8C8273;
 
     /* Solid area colors for the calendar boxes (background / text) */
-    --fill-work: #18352D;      --fill-work-text: #F4F1E9;
+    --fill-work: #A4B39A;      --fill-work-text: #1C2719;
     --fill-ministry: #B78353;  --fill-ministry-text: #24170C;
-    --fill-personal: #A4B39A;  --fill-personal-text: #1C2719;
+    --fill-personal: #18352D;  --fill-personal-text: #F4F1E9;
     --fill-home: #7A7062;      --fill-home-text: #F4F1E9;
 
     --today-bg: #F3E8DC;     --today-text: #7B5230;
@@ -105,13 +105,13 @@
     --sidebar-text: rgba(236, 232, 222, 0.68);
     --sidebar-active: rgba(164, 179, 154, 0.12);
 
-    --work-bg: rgba(164, 179, 154, 0.14);  --work-text: #C9D5C1;     --work-dot: #C9D5C1;
+    --work-bg: rgba(164, 179, 154, 0.10);  --work-text: #A4B39A;     --work-dot: #A4B39A;
     --ministry-bg: rgba(183, 131, 83, 0.18); --ministry-text: #E2B78C; --ministry-dot: #D59E6B;
-    --personal-bg: rgba(164, 179, 154, 0.10); --personal-text: #A4B39A; --personal-dot: #A4B39A;
+    --personal-bg: rgba(164, 179, 154, 0.14); --personal-text: #C9D5C1; --personal-dot: #C9D5C1;
     --home-bg: rgba(236, 232, 222, 0.08);  --home-text: #CFC6B6;     --home-dot: #B5AB99;
 
-    /* Forest green would vanish on the dark page, so Work uses a lighter green here */
-    --fill-work: #2F5A4C;      --fill-work-text: #F4F1E9;
+    /* Forest green would vanish on the dark page, so Personal uses a lighter green here */
+    --fill-personal: #2F5A4C;  --fill-personal-text: #F4F1E9;
 
     --today-bg: rgba(183, 131, 83, 0.18);  --today-text: #E2B78C;
     --overdue-bg: rgba(213, 131, 114, 0.16); --overdue-text: #E9A595;
@@ -192,9 +192,11 @@ p {
 
 .layout {
     display: grid;
-    grid-template-columns: 272px minmax(0, 1fr); /* in RTL the first column is on the RIGHT */
+    grid-template-columns: minmax(0, 1fr) 272px; /* in RTL the first column is on the RIGHT, so the sidebar (2nd) is on the LEFT */
     min-height: 100vh;
 }
+.layout > .workspace { grid-column: 1; grid-row: 1; }
+.layout > .sidebar   { grid-column: 2; grid-row: 1; }
 
 .workspace {
     width: 100%;
@@ -263,7 +265,7 @@ p {
     color: var(--bronze);
     padding-inline: 8px;
     margin: 10px 0 22px;
-    text-align: right;
+    text-align: start;
 }
 
 /* Sidebar buttons (views and areas) share one look */
@@ -324,9 +326,9 @@ p {
     transform: rotate(45deg);  /* a small diamond, echoing the logo's bronze accent */
     flex-shrink: 0;
 }
-.area-dot.category-work     { background-color: var(--sage); }
+.area-dot.category-work     { background-color: #D9DFD3; }
 .area-dot.category-ministry { background-color: var(--bronze); }
-.area-dot.category-personal { background-color: #D9DFD3; }
+.area-dot.category-personal { background-color: var(--sage); }
 .area-dot.category-home     { background-color: #8C8273; }
 /* Your own areas: an outlined diamond */
 .area-dot.category-custom   { background-color: transparent; border: 1.5px solid var(--sage); }
@@ -337,6 +339,7 @@ p {
     font-size: 11px;
     letter-spacing: 0.2em;
 }
+.area-link > span:lang(en),
 .side-nav:lang(en) .view-tab {
     font-family: "Inter", sans-serif;
     font-size: 14.5px;
@@ -358,7 +361,7 @@ p {
     font-weight: 600;
     letter-spacing: 0.2em;
     color: rgba(244, 241, 233, 0.4);
-    text-align: right;
+    text-align: start;
 }
 
 /* The number bubble on the "Today" button */
