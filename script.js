@@ -1414,6 +1414,7 @@ function showTaskHoverTip(element, task) {
         .filter(Boolean).join(" · ");
     taskHoverTip.append(text, meta);
     paintTask(taskHoverTip, task);   // the same color as the task itself
+    taskHoverTip.classList.toggle("done", task.done === true);   // done: crossed out, like the task
     taskHoverTip.hidden = false;
 
     // Below the task if there is room, otherwise above it; always inside the window.

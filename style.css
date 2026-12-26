@@ -2699,6 +2699,10 @@ button.danger:hover {
     overflow-wrap: anywhere;
     white-space: pre-wrap;
 }
+.task-hover-tip.done .task-hover-tip-text {
+    text-decoration: line-through;
+    text-decoration-thickness: 2px;
+}
 .task-hover-tip-meta {
     margin-top: 3px;
     font-family: "Inter", sans-serif;
