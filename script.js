@@ -2146,8 +2146,9 @@ function showSystemNotification(task) {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     if (pushIsOn()) return;   // the server sends this one, so it doesn't arrive twice
 
-    const title = "تذكير من أيّل";
-    const options = { body: task.text, icon: "icon-192.png", tag: "myday-" + task.id, lang: "ar", dir: "rtl" };
+    // Only the task itself: its text is the notification's title, with nothing under it.
+    const title = task.text;
+    const options = { icon: "icon-192.png", tag: "myday-" + task.id, dir: "auto" };
     try {
         if (navigator.serviceWorker && navigator.serviceWorker.controller) {
             navigator.serviceWorker.ready.then(function (registration) {
