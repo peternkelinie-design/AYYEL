@@ -200,7 +200,7 @@ p {
 
 .workspace {
     width: 100%;
-    max-width: 1040px;
+    max-width: 1200px;   /* every page has this same width, centered in the space next to the sidebar */
     margin-inline: auto;
     padding: 36px 44px 64px;
     min-width: 0;
@@ -508,7 +508,6 @@ select:focus-visible {
 .greeting {
     flex: 1;
     min-width: 0;
-    max-width: 680px;
 }
 
 /* The box around the motivational message, with a bronze line on the start side */
@@ -2626,7 +2625,6 @@ button.danger:hover {
     display: none;
 }
 .calendar-page .workspace {
-    max-width: 1280px;
     display: flex;
     flex-direction: column;
 }
@@ -3280,7 +3278,7 @@ button.danger:hover {
 
 /* ---------- Day Checklist ---------- */
 .checklist-panel {
-    max-width: 760px;
+    max-width: none;   /* as wide as the other pages */
 }
 .checklist-panel .checklist-head {
     flex-direction: row;
