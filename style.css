@@ -1747,6 +1747,14 @@ button.danger:hover {
     box-shadow: inset 5px 0 0 var(--task-color);
 }
 
+/* "Show in Calendar": the task's box in the calendar glows for a moment */
+.cal-card.cal-flash {
+    box-shadow: 0 0 0 3px var(--bronze);
+    position: relative;
+    z-index: 4;
+    transition: box-shadow 0.3s ease;
+}
+
 /* After tapping a calendar box, its task in the list below glows for a moment */
 .task.task-flash {
     box-shadow: 0 0 0 3px var(--bronze);

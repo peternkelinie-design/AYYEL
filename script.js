@@ -1100,6 +1100,20 @@ function createTaskElement(task) {
         });
     }
 
+    // "Show in Calendar": opens AYYEL's Calendar on this task's day and points at it
+    let showButton = null;
+    if (task.dueDate) {
+        showButton = document.createElement("button");
+        showButton.type = "button";
+        showButton.className = "secondary cal-btn";
+        showButton.title = "Show in Calendar";
+        showButton.setAttribute("aria-label", "Show in Calendar: " + task.text);
+        showButton.appendChild(createIcon("i-calendar-show"));
+        showButton.addEventListener("click", function () {
+            showTaskInCalendar(task);
+        });
+    }
+
     const editButton = document.createElement("button");
     editButton.type = "button";
     editButton.textContent = "Edit";
@@ -1127,6 +1141,7 @@ function createTaskElement(task) {
     const actions = document.createElement("div");
     actions.className = "task-actions";
     if (calendarButton) actions.appendChild(calendarButton);
+    if (showButton) actions.appendChild(showButton);
     actions.append(editButton, deleteButton);
 
     li.append(checkbox, main, actions);
@@ -1437,11 +1452,26 @@ function addTaskHoverTip(element, task) {
 }
 window.addEventListener("scroll", hideTaskHoverTip, true);
 
+// "Show in Calendar" on a task: open the Calendar on the task's day,
+// then scroll to its box and make it glow for a moment.
+function showTaskInCalendar(task) {
+    selectCalendarDay(task.dueDate);
+    showView("calendar");
+    const box = document.querySelector('.cal-card[data-id="' + task.id + '"]');
+    const target = box || calendar;   // month view or no time: just the calendar
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (box) {
+        box.classList.add("cal-flash");
+        setTimeout(function () { box.classList.remove("cal-flash"); }, 1800);
+    }
+}
+
 // One task box in the Day/Week grid, filled with its area's color.
 function createCalendarCard(task) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "cal-card";
+    card.dataset.id = task.id;
     if (task.done) card.classList.add("done");
     paintTask(card, task);
 
