@@ -349,6 +349,27 @@ function createIcon(name) {
 }
 
 
+// Typing a task or a checklist item: each new word starts with a capital letter
+// ("send payslip" → "Send Payslip"), without pressing Shift.
+// Only the letter you just typed changes, so you can still fix a word by hand
+// (e.g. "iPhone"). Arabic has no capitals, so it is not touched.
+function capitalizeWords(input) {
+    input.setAttribute("autocapitalize", "words");   // phone keyboards do the same
+    input.addEventListener("input", function (event) {
+        if (event.inputType !== "insertText" || !event.data || event.isComposing) return;
+        const end = input.selectionEnd;
+        if (end === null || end !== input.selectionStart) return;
+        const start = end - event.data.length;
+        if (start < 0) return;
+        const before = start === 0 ? "" : input.value.charAt(start - 1);
+        const letter = input.value.charAt(start);
+        if ((before === "" || /\s/.test(before)) && letter !== letter.toUpperCase()) {
+            input.value = input.value.slice(0, start) + letter.toUpperCase() + input.value.slice(start + 1);
+            input.setSelectionRange(end, end);
+        }
+    });
+}
+
 // ---------- 5. Choosing which tasks to show ----------
 
 // Does this task belong to the day chosen in the day strip?
@@ -1932,6 +1953,7 @@ function startEditing(li, task) {
     textInput.maxLength = 200;
     textInput.dir = "auto";
     textInput.setAttribute("aria-label", "Task");
+    capitalizeWords(textInput);
 
     const dateInput = document.createElement("input");
     dateInput.type = "date";
@@ -2026,6 +2048,7 @@ function startEditing(li, task) {
 
 
 // ---------- 10. Adding a new task ----------
+capitalizeWords(taskInput);   // "send payslip" → "Send Payslip" (see section 4)
 taskForm.addEventListener("submit", function (event) {
     event.preventDefault();
 
@@ -2553,6 +2576,7 @@ const checklistPanel = document.getElementById("checklist-panel");
 const checklistDateText = document.getElementById("checklist-date");
 const checklistForm = document.getElementById("checklist-form");
 const checklistInput = document.getElementById("checklist-input");
+capitalizeWords(checklistInput);
 const checklistList = document.getElementById("checklist-list");
 const checklistEmpty = document.getElementById("checklist-empty");
 const checklistProgress = document.getElementById("checklist-progress");
