@@ -1438,6 +1438,7 @@ function hideTaskHoverTip() {
 }
 
 function showTaskHoverTip(element, task) {
+    if (calPress && calPress.dragging) return;   // no tip while you drag a task
     taskHoverTip.innerHTML = "";
     const text = document.createElement("div");
     text.className = "task-hover-tip-text";
@@ -1512,6 +1513,7 @@ function createCalendarCard(task) {
     card.append(title, meta, status);
     card.setAttribute("aria-label", task.text + ", " + meta.textContent + (task.done ? ", done" : ""));
     addTaskHoverTip(card, task);
+    enableCalendarPress(card, task);
 
     // Tap a box: show that day's list below, and point at this task in it.
     card.addEventListener("click", function () {
@@ -1660,10 +1662,12 @@ function renderSchedule() {
         days.forEach(function (day, index) {
             const cell = document.createElement("div");
             cell.className = "cal-cell cal-allday";
+            cell.dataset.date = day;   // a task dropped or pasted here gets this day, with no time
             if (day === today) cell.classList.add("is-today");
             cell.addEventListener("click", function (event) {
                 if (event.target === cell) startTaskAt(day, null);
             });
+            enableCalendarPress(cell, null);
             dayTasks[index].filter(function (task) { return !task.dueTime; }).forEach(function (task) {
                 cell.appendChild(createCalendarCard(task));
             });
@@ -1689,6 +1693,9 @@ function renderSchedule() {
     days.forEach(function (day, index) {
         const column = document.createElement("div");
         column.className = "cal-col";
+        column.dataset.date = day;               // used to drop or paste a task at an hour of this day
+        column.dataset.firstHour = firstHour;
+        column.dataset.lastHour = lastHour;
         if (day === today) column.classList.add("is-today");
         column.style.height = bodyHeight + "px";
         column.style.setProperty("--hour", HOUR_HEIGHT + "px");
@@ -1698,6 +1705,7 @@ function renderSchedule() {
             if (event.target !== column) return;
             startTaskAt(day, firstHour + Math.floor(event.offsetY / HOUR_HEIGHT));
         });
+        enableCalendarPress(column, null);
         layoutDay(dayTasks[index], firstHour).forEach(function (card) { column.appendChild(card); });
 
         // A red line at the current time, on today's column
@@ -1753,6 +1761,7 @@ function renderMonth() {
         const cell = document.createElement("button");
         cell.type = "button";
         cell.className = "calendar-day";
+        cell.dataset.date = dateText;   // a task dropped or pasted here moves to this day, same time
         if (dateText === today) cell.classList.add("is-today");
         if (dateText === selectedDate) cell.classList.add("is-selected");
         cell.setAttribute("aria-pressed", String(dateText === selectedDate));
@@ -1773,6 +1782,7 @@ function renderMonth() {
             chip.dir = "auto";
             chip.textContent = task.text;
             addTaskHoverTip(chip, task);
+            enableCalendarPress(chip, task);
             chips.appendChild(chip);
         });
         if (dayTasks.length > 3) {
@@ -1798,6 +1808,7 @@ function renderMonth() {
             dueInput.value = dateText;
             renderTasks();
         });
+        enableCalendarPress(cell, null);
 
         calendarGrid.appendChild(cell);
     }
@@ -1828,6 +1839,349 @@ calModeButtons.forEach(function (button) {
         renderTasks();
     });
 });
+
+
+// ---------- 7b. Calendar: drag a task to move it, long-press to copy and paste ----------
+// Works with a mouse and with a finger (pointer events):
+//   - Mouse: press a task and move it → it follows; let go on another hour / day.
+//   - Finger: press and hold a task (about half a second), then move it.
+//   - Press and hold a task without moving (or right-click it) → "Copy task".
+//   - Press and hold an empty hour / day (or right-click it) → "Paste here".
+// Day/Week: a task snaps to the hour slot you drop it on and keeps its length.
+// The "All day" row takes the time away. Month: the day changes, the time stays.
+// Only unfinished tasks can be moved; any task can be copied.
+const LONG_PRESS_MS = 450;
+const DRAG_START_PX = 6;
+let calPress = null;        // the press (or drag) in progress
+let copiedTask = null;      // the task you copied, waiting to be pasted
+let lastPressPointer = "mouse";
+let suppressClickUntil = 0;
+
+const calMenu = document.createElement("div");
+calMenu.className = "cal-menu";
+calMenu.setAttribute("role", "menu");
+calMenu.hidden = true;
+document.body.appendChild(calMenu);
+
+const dropMark = document.createElement("div");
+dropMark.className = "cal-drop-mark";
+dropMark.setAttribute("aria-hidden", "true");
+
+// "09:00" from 540 minutes
+function timeText(minutes) {
+    return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
+}
+
+// Which slot is under this point of the screen: an hour of a day, an "All day" cell or a Month day.
+function calendarSlotAt(x, y) {
+    const element = document.elementFromPoint(x, y);
+    if (!element) return null;
+    const column = element.closest(".cal-col");
+    if (column) {
+        const first = Number(column.dataset.firstHour);
+        const last = Number(column.dataset.lastHour);
+        const box = column.getBoundingClientRect();
+        const hour = Math.min(last, Math.max(first, first + Math.floor((y - box.top) / HOUR_HEIGHT)));
+        return { kind: "hour", date: column.dataset.date, hour: hour, element: column, top: (hour - first) * HOUR_HEIGHT };
+    }
+    const allDay = element.closest(".cal-allday");
+    if (allDay) return { kind: "allday", date: allDay.dataset.date, element: allDay };
+    const monthDay = element.closest(".calendar-day[data-date]");
+    if (monthDay) return { kind: "month", date: monthDay.dataset.date, element: monthDay };
+    return null;
+}
+
+// Puts a task's date (and time) on a slot. A task keeps its length; one with no end time keeps none.
+function placeTaskOn(task, slot) {
+    task.dueDate = slot.date;
+    if (slot.kind === "allday") {
+        task.dueTime = "";
+        task.endTime = "";
+    } else if (slot.kind === "hour") {
+        const length = task.dueTime && task.endTime ? minutesOf(task.endTime) - minutesOf(task.dueTime) : 0;
+        const start = slot.hour * 60;
+        task.dueTime = timeText(start);
+        task.endTime = length > 0 ? cleanEndTime(task.dueTime, timeText(Math.min(start + length, 23 * 60 + 59))) : "";
+    }
+    task.notified = false;   // the reminder comes again at the new time
+}
+
+function slotLabel(slot) {
+    const day = parseDate(slot.date).toLocaleDateString(LIST_LOCALE, { weekday: "short", month: "short", day: "numeric" });
+    return slot.kind === "hour" ? day + " · " + hourLabel(slot.hour) : day;
+}
+
+// ----- The small menu: "Copy task" / "Paste here" -----
+function hideCalendarMenu() {
+    calMenu.hidden = true;
+    calMenu.innerHTML = "";
+}
+
+function showCalendarMenu(x, y, items) {
+    calMenu.innerHTML = "";
+    items.forEach(function (item) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("role", "menuitem");
+        button.appendChild(createIcon(item.icon));
+        const label = document.createElement("span");
+        label.textContent = item.label;
+        button.appendChild(label);
+        if (item.note) {
+            const note = document.createElement("small");
+            note.dir = "auto";
+            note.textContent = item.note;
+            button.appendChild(note);
+        }
+        button.addEventListener("click", function () {
+            hideCalendarMenu();
+            item.run();
+        });
+        calMenu.appendChild(button);
+    });
+    calMenu.hidden = false;
+    const box = calMenu.getBoundingClientRect();
+    calMenu.style.left = Math.min(Math.max(8, x), window.innerWidth - box.width - 8) + "px";
+    calMenu.style.top = Math.min(Math.max(8, y), window.innerHeight - box.height - 8) + "px";
+    calMenu.querySelector("button").focus({ preventScroll: true });
+}
+
+function copyTaskMenu(x, y, task) {
+    showCalendarMenu(x, y, [{
+        icon: "i-copy", label: "Copy task", note: task.text,
+        run: function () {
+            copiedTask = JSON.parse(JSON.stringify(task));
+            showToast("تم نسخ المهمة. اضغط ضغطة طويلة على وقت فاضي للصقها.", "i-copy");
+        }
+    }]);
+}
+
+function pasteMenu(x, y, slot) {
+    if (!copiedTask) return false;
+    showCalendarMenu(x, y, [{
+        icon: "i-paste", label: "Paste here", note: copiedTask.text + " → " + slotLabel(slot),
+        run: function () {
+            const copy = JSON.parse(JSON.stringify(copiedTask));
+            copy.id = Date.now();
+            copy.done = false;
+            placeTaskOn(copy, slot);
+            tasks.push(copy);
+            saveTasks();
+            renderTasks();
+            playSound("check");
+            showToast("تم لصق المهمة: " + copy.text, "i-paste");
+        }
+    }]);
+    return true;
+}
+
+// ----- Pressing a task (element + task) or an empty slot (element + null) -----
+function enableCalendarPress(element, task) {
+    element.addEventListener("pointerdown", function (event) {
+        if (event.calPressHandled) return;   // a task inside a slot already took this press
+        event.calPressHandled = true;
+        lastPressPointer = event.pointerType || "mouse";
+        if (event.button !== 0) return;
+        if (!task && event.target !== element && !element.classList.contains("calendar-day")) return;
+        hideCalendarMenu();
+        startCalendarPress(event, element, task);
+    });
+    // Right-click (mouse): the same menu, straight away
+    element.addEventListener("contextmenu", function (event) {
+        if (event.calPressHandled) return;
+        event.calPressHandled = true;
+        event.preventDefault();             // no browser menu (and no phone "copy text" bubble)
+        if (lastPressPointer !== "mouse") return;   // a finger uses the long press instead
+        if (task) {
+            copyTaskMenu(event.clientX, event.clientY, task);
+        } else {
+            const slot = calendarSlotAt(event.clientX, event.clientY);
+            if (slot) pasteMenu(event.clientX, event.clientY, slot);
+        }
+    });
+}
+
+function startCalendarPress(event, element, task) {
+    cancelCalendarPress();
+    calPress = {
+        element: element, task: task, pointerId: event.pointerId, pointer: event.pointerType,
+        startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
+        armed: false, dragging: false, ghost: null, slot: null, scrollTimer: null
+    };
+    const press = calPress;
+    press.timer = setTimeout(function () {
+        if (calPress !== press) return;
+        press.armed = true;
+        element.classList.add("cal-pressed");
+        if (navigator.vibrate) navigator.vibrate(12);
+    }, LONG_PRESS_MS);
+}
+
+function cancelCalendarPress() {
+    if (!calPress) return;
+    clearTimeout(calPress.timer);
+    clearInterval(calPress.scrollTimer);
+    calPress.element.classList.remove("cal-pressed", "cal-dragging");
+    if (calPress.ghost) calPress.ghost.remove();
+    dropMark.remove();
+    document.querySelectorAll(".cal-drop-target").forEach(function (el) { el.classList.remove("cal-drop-target"); });
+    document.body.classList.remove("cal-drag-active");
+    calPress = null;
+}
+
+function startCalendarDrag() {
+    const press = calPress;
+    press.dragging = true;
+    clearTimeout(press.timer);
+    hideTaskHoverTip();
+    document.body.classList.add("cal-drag-active");
+
+    // A copy of the box follows the pointer; the real one fades where it was.
+    const box = press.element.getBoundingClientRect();
+    const ghost = press.element.cloneNode(true);
+    ghost.classList.add("cal-drag-ghost");
+    ghost.dir = getComputedStyle(press.element).direction;   // the page is RTL, the calendar is not
+    ghost.classList.remove("cal-pressed");
+    ghost.style.width = Math.max(box.width, 120) + "px";
+    ghost.style.height = Math.min(Math.max(box.height, 28), 120) + "px";
+    ghost.style.left = "0";
+    ghost.style.top = "0";
+    press.offsetX = Math.min(press.startX - box.left, Math.max(box.width, 120) - 10);
+    press.offsetY = Math.min(press.startY - box.top, 20);
+    document.body.appendChild(ghost);
+    press.ghost = ghost;
+    press.element.classList.add("cal-dragging");
+
+    // Near an edge, the page (or the week, on a phone) scrolls by itself.
+    press.scrollTimer = setInterval(function () {
+        if (calPress !== press) return;
+        const edge = 56;
+        const bottomEdge = window.innerHeight - (window.innerWidth <= 900 ? 110 : edge);
+        let dy = 0;
+        if (press.y < edge) dy = -12;
+        else if (press.y > bottomEdge) dy = 12;
+        if (dy) window.scrollBy(0, dy);
+        const area = calSchedule.getBoundingClientRect();
+        if (!calSchedule.hidden && area.width > 0) {
+            if (press.x < area.left + 40) calSchedule.scrollBy(-14, 0);
+            else if (press.x > area.right - 40) calSchedule.scrollBy(14, 0);
+        }
+        updateCalendarDrag();
+    }, 30);
+    updateCalendarDrag();
+}
+
+function updateCalendarDrag() {
+    const press = calPress;
+    press.ghost.style.transform = "translate(" + (press.x - press.offsetX) + "px, " + (press.y - press.offsetY) + "px)";
+    const slot = calendarSlotAt(press.x, press.y);
+    document.querySelectorAll(".cal-drop-target").forEach(function (el) {
+        if (!slot || el !== slot.element) el.classList.remove("cal-drop-target");
+    });
+    press.slot = slot;
+    if (!slot) {
+        dropMark.remove();
+        return;
+    }
+    if (slot.kind === "hour") {
+        const task = press.task;
+        const length = task.dueTime && task.endTime ? minutesOf(task.endTime) - minutesOf(task.dueTime) : 60;
+        dropMark.style.top = slot.top + "px";
+        dropMark.style.height = Math.max(length / 60 * HOUR_HEIGHT, 24) - 2 + "px";
+        dropMark.textContent = slotLabel(slot);
+        if (dropMark.parentNode !== slot.element) slot.element.appendChild(dropMark);
+    } else {
+        dropMark.remove();
+        slot.element.classList.add("cal-drop-target");
+    }
+}
+
+function finishCalendarDrag() {
+    const press = calPress;
+    const slot = press.slot;
+    // The task may have been redrawn meanwhile (e.g. a sync), so find it again by its id.
+    const task = tasks.find(function (t) { return t.id === press.task.id; });
+    cancelCalendarPress();
+    if (!slot || !task) return;
+    const before = task.dueDate + " " + task.dueTime + " " + task.endTime;
+    placeTaskOn(task, slot);
+    if (before === task.dueDate + " " + task.dueTime + " " + task.endTime) return;
+    saveTasks();
+    renderTasks();
+    playSound("check");
+}
+
+document.addEventListener("pointermove", function (event) {
+    if (!calPress || event.pointerId !== calPress.pointerId) return;
+    calPress.x = event.clientX;
+    calPress.y = event.clientY;
+    if (calPress.dragging) {
+        updateCalendarDrag();
+        return;
+    }
+    const moved = Math.hypot(event.clientX - calPress.startX, event.clientY - calPress.startY);
+    if (moved < DRAG_START_PX) return;
+    const canMove = calPress.task && !calPress.task.done;
+    if (canMove && (calPress.pointer === "mouse" || calPress.armed)) {
+        startCalendarDrag();
+    } else {
+        cancelCalendarPress();   // a finger that moves before the long press is scrolling the page
+    }
+});
+
+document.addEventListener("pointerup", function (event) {
+    if (!calPress || event.pointerId !== calPress.pointerId) return;
+    const press = calPress;
+    if (press.dragging) {
+        suppressClickUntil = Date.now() + 400;
+        finishCalendarDrag();
+        return;
+    }
+    if (press.armed) {
+        // A long press without moving: the menu
+        suppressClickUntil = Date.now() + 400;
+        cancelCalendarPress();
+        if (press.task) {
+            copyTaskMenu(press.x, press.y, press.task);
+        } else {
+            const slot = calendarSlotAt(press.x, press.y);
+            if (!slot || !pasteMenu(press.x, press.y, slot)) suppressClickUntil = 0;
+        }
+        return;
+    }
+    cancelCalendarPress();
+});
+
+document.addEventListener("pointercancel", function (event) {
+    if (calPress && event.pointerId === calPress.pointerId) cancelCalendarPress();
+});
+
+// While a finger holds or drags a task, the page must not scroll under it.
+document.addEventListener("touchmove", function (event) {
+    if (calPress && (calPress.armed || calPress.dragging)) event.preventDefault();
+}, { passive: false });
+
+// The click that ends a drag or a long press must not also open the day or Quick Add.
+document.addEventListener("click", function (event) {
+    if (Date.now() < suppressClickUntil) {
+        suppressClickUntil = 0;
+        event.stopPropagation();
+        event.preventDefault();
+    }
+}, true);
+
+document.addEventListener("pointerdown", function (event) {
+    if (!calMenu.hidden && !calMenu.contains(event.target)) hideCalendarMenu();
+}, true);
+document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+        hideCalendarMenu();
+        cancelCalendarPress();
+    }
+});
+window.addEventListener("scroll", function () {
+    if (!calPress || !calPress.dragging) hideCalendarMenu();
+}, true);
 
 
 // ---------- 8. Switching views ----------

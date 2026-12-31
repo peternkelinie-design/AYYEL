@@ -2681,6 +2681,123 @@ button.danger:hover {
     color: var(--charcoal);
 }
 
+/* ---------- Calendar: drag to move, long-press to copy / paste (script.js section 7b) ---------- */
+.cal-card,
+.cal-col,
+.cal-allday,
+.calendar-day,
+.calendar-day .chip {
+    -webkit-touch-callout: none;   /* iPhone: no "copy / look up" bubble on a long press */
+    -webkit-user-select: none;
+    user-select: none;
+}
+.cal-card:not(.done) {
+    cursor: grab;
+}
+body.cal-drag-active,
+body.cal-drag-active * {
+    cursor: grabbing !important;
+}
+/* Held long enough: the box lifts a little, ready to move */
+.cal-card.cal-pressed,
+.chip.cal-pressed {
+    transform: scale(1.03);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+/* The task's old place while you drag it */
+.cal-card.cal-dragging,
+.chip.cal-dragging {
+    opacity: 0.3;
+}
+/* The copy that follows your finger / mouse */
+.cal-card.cal-drag-ghost,
+.chip.cal-drag-ghost {
+    position: fixed !important;
+    z-index: 60;
+    margin: 0;
+    pointer-events: none;
+    opacity: 0.92;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+    will-change: transform;
+}
+/* Where the task will land (Day / Week) */
+.cal-drop-mark {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    z-index: 5;
+    display: flex;
+    align-items: flex-end;   /* the time shows at the bottom, under the box you drag */
+    padding: 4px 8px;
+    border: 2px dashed var(--bronze);
+    border-radius: var(--radius-sm);
+    background-color: rgba(183, 131, 83, 0.12);
+    color: var(--text);
+    font-family: "Inter", sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    pointer-events: none;
+}
+/* Where the task will land ("All day" row, Month day) */
+.cal-drop-target {
+    outline: 2px dashed var(--bronze);
+    outline-offset: -2px;
+    background-color: rgba(183, 131, 83, 0.12) !important;
+}
+/* The small menu: "Copy task" / "Paste here" */
+.cal-menu {
+    position: fixed;
+    z-index: 70;
+    min-width: 200px;
+    max-width: 280px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background-color: var(--surface);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
+}
+.cal-menu[hidden] {
+    display: none;
+}
+.cal-menu button {
+    display: grid;
+    grid-template-columns: 20px 1fr;
+    column-gap: 10px;
+    align-items: center;
+    width: 100%;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    font-family: "Inter", sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    direction: ltr;
+    cursor: pointer;
+}
+.cal-menu button:hover,
+.cal-menu button:focus-visible {
+    background-color: var(--surface-2);
+}
+.cal-menu .icon {
+    width: 18px;
+    height: 18px;
+    color: var(--primary);
+}
+.cal-menu small {
+    grid-column: 2;
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
 /* Hover a task in the calendar: its full text in a small box (script.js: addTaskHoverTip) */
 /* Its colors come from the task (script.js: paintTask); these are only a fallback. */
 .task-hover-tip {
