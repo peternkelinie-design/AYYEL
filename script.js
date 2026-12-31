@@ -1539,6 +1539,48 @@ function startTaskAt(dateText, hour) {
     taskInput.focus({ preventScroll: true });
 }
 
+// A task box shows as many WHOLE lines as fit in its height: a line that would be
+// cut in half is shortened with "…" instead, and the lines after it are hidden.
+// (Before, a one-hour task showed the top sliver of its last line.)
+function fitCalendarCards(root) {
+    root.querySelectorAll(".cal-card.timed:not(.short)").forEach(function (card) {
+        const parts = Array.from(card.children);
+        parts.forEach(function (part) {
+            part.hidden = false;
+            part.classList.remove("cal-clamped");
+            part.style.removeProperty("--clamp");
+        });
+        if (card.clientHeight === 0) return;   // not on screen (another page is open)
+        const bottom = card.clientHeight - parseFloat(getComputedStyle(card).paddingBottom);
+        let full = false;
+        parts.forEach(function (part) {
+            if (full) {
+                part.hidden = true;
+                return;
+            }
+            const lineHeight = parseFloat(getComputedStyle(part).lineHeight) || 14;
+            if (part.offsetTop + part.offsetHeight <= bottom + 0.5) return;   // fits whole
+            const lines = Math.floor((bottom - part.offsetTop + 0.5) / lineHeight);
+            if (lines < 1) {
+                part.hidden = true;
+            } else {
+                part.classList.add("cal-clamped");
+                part.style.setProperty("--clamp", lines);
+            }
+            full = true;
+        });
+    });
+}
+
+let fitCardsTimer = null;
+window.addEventListener("resize", function () {
+    clearTimeout(fitCardsTimer);
+    fitCardsTimer = setTimeout(function () { fitCalendarCards(calSchedule); }, 120);
+});
+if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function () { fitCalendarCards(calSchedule); });
+}
+
 // Places the timed tasks of one day. Tasks at the same time sit side by side.
 function layoutDay(list, firstHour) {
     const items = list.filter(function (task) { return task.dueTime; }).map(function (task) {
@@ -1723,6 +1765,7 @@ function renderSchedule() {
     });
 
     calSchedule.appendChild(grid);
+    fitCalendarCards(grid);
 
     // A new week (or switching to Week): start from the left, so Saturday shows first.
     const scheduleKey = calMode + "|" + days[0];

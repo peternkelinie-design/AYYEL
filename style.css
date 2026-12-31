@@ -1664,6 +1664,17 @@ button.danger:hover {
 .cal-card.timed .cal-card-status {
     font-size: 10.5px;
 }
+/* A line that only partly fits: cut to whole lines with "…" (script.js: fitCalendarCards) */
+.cal-card.timed .cal-clamped {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--clamp);
+    line-clamp: var(--clamp);
+    overflow: hidden;
+}
+.cal-card.timed > [hidden] {
+    display: none;
+}
 /* A short task (30 minutes or less): just the name and time */
 .cal-card.timed.short {
     flex-direction: row;
