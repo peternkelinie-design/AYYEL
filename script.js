@@ -858,6 +858,11 @@ const SOUNDS = {
         playTone(880, 0, 0.2, { volume: 0.16 });
         playTone(1318.5, 0.08, 0.4, { volume: 0.15 });
     },
+    // Adding a task: a soft rising "pop", then a light note (different from the "ding" of checking)
+    add: function () {
+        playTone(392, 0, 0.12, { wave: "triangle", volume: 0.16, slideTo: 784 });
+        playTone(587.3, 0.1, 0.22, { wave: "triangle", volume: 0.12 });
+    },
     // Un-checking: a soft low "tick"
     uncheck: function () {
         playTone(520, 0, 0.14, { wave: "triangle", volume: 0.1, slideTo: 360 });
@@ -2011,7 +2016,7 @@ function pasteMenu(x, y, slot) {
             tasks.push(copy);
             saveTasks();
             renderTasks();
-            playSound("check");
+            playSound("add");
             showToast("تم لصق المهمة: " + copy.text, "i-paste");
         }
     }]);
@@ -2488,6 +2493,7 @@ taskForm.addEventListener("submit", function (event) {
         color: colorInput.dataset.value || "",
         notified: false
     });
+    playSound("add");
 
     // On the "Tasks" page, jump to the new task's day so you see it appear.
     if (currentView === "all" && listDay !== "all") {
